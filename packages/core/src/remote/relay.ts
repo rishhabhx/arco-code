@@ -79,11 +79,16 @@ export class RelayLink {
     void this.open()
   }
 
-  /** waits, at most ms, for the relay to say whether it serves the web app (pairing links then open on it). */
-  async webChecked(ms: number) {
+  /**
+   * waits, at most ms, for the relay to say whether it serves the web app (pairing links then open on it) and to take
+   * this host's room (devices can then come through), so a pairing link made right after the relay is set works.
+   */
+  async ready(ms: number) {
+    const until = Date.now() + ms
     let timer: ReturnType<typeof setTimeout> | undefined
     await Promise.race([this.webCheck, new Promise<void>((done) => (timer = setTimeout(done, ms)))])
     clearTimeout(timer)
+    while (!this.connected && !this.stopped && Date.now() < until) await new Promise((done) => setTimeout(done, 50))
   }
 
   private checkWeb() {

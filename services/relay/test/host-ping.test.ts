@@ -59,3 +59,38 @@ test("a relay that stops answering pings is given up on and connected to again",
     link.stop()
   }
 })
+
+test("ready waits until the relay has taken the host's room, so a pairing link made at once works", async () => {
+  const pair = await newKeyPair(false)
+  const key = { privateKey: pair.privateKey, publicJwk: await exportPublic(pair.publicKey) }
+  // a WebSocket whose messages arrive late, as over a slow network: the room is taken well after the socket opens.
+  class Slow extends WebSocket {
+    constructor(url: string | URL) {
+      super(url)
+      let handler: ((e: MessageEvent) => void) | null = null
+      Object.defineProperty(this, "onmessage", { get: () => handler, set: (fn) => void (handler = fn) })
+      this.addEventListener("message", (e) => setTimeout(() => handler?.call(this, e), 600))
+    }
+  }
+  const link = new RelayLink(
+    relay.url,
+    {
+      identity: async () => key,
+      pair: async () => ({ ok: false }),
+      connect: () => {
+        throw new Error("no devices here")
+      },
+      onBytes: () => {},
+      onClose: () => {},
+      log: () => {},
+    } as unknown as ConstructorParameters<typeof RelayLink>[1],
+    Slow as unknown as typeof WebSocket,
+  )
+  link.start()
+  try {
+    await link.ready(3000)
+    expect(link.state().connected).toBe(true)
+  } finally {
+    link.stop()
+  }
+})
