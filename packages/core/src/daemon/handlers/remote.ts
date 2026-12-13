@@ -275,6 +275,8 @@ export function remoteHandlers(d: Daemon) {
       const via = relay
         ? `&relay=${encodeURIComponent(relay)}&key=${await thumbprint((await d.devices.identity()).publicJwk)}`
         : ""
+      // a relay set a moment ago may not have said yet whether it serves the web app.
+      await d.relay?.webChecked(3000)
       return {
         secret,
         expiresAt,

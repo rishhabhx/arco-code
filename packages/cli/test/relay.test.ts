@@ -228,10 +228,8 @@ test("a relay that serves the web app comes first in pairing links, and a device
   expect(await page.text()).toContain("<title>arco</title>")
   expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'")
 
-  const p = await until(async () => {
-    const p = await host.arco("pair", "--label", "relay page")
-    return p.urls[0].startsWith(`${relay.url}/#pair=`) && p
-  })
+  const p = await host.arco("pair", "--label", "relay page")
+  expect(p.urls[0].startsWith(`${relay.url}/#pair=`)).toBe(true)
   const storage = memoryStorage()
   const catalog = new Catalog(storage, { label: "relay page", platform: "test" })
   await catalog.open()
@@ -278,3 +276,24 @@ test("--no-relay leaves the relay; the host's room goes with it", async () => {
   const room = await thumbprint(hostKey)
   await until(() => !relay.rooms.get(room)?.online)
 })
+
+test("a link made right after the relay is set waits for the relay to say it serves the web app", async () => {
+  // a relay slow to answer /health: a pairing straight after choosing it still opens on it.
+  const slow = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      if (new URL(req.url).pathname !== "/health") return new Response("not here", { status: 404 })
+      await Bun.sleep(1500)
+      return Response.json({ app: "arco-relay", version: "arco-relay/1", web: true })
+    },
+  })
+  const url = `http://127.0.0.1:${slow.port}`
+  try {
+    await host.arco("serve", "--relay", url)
+    const p = await host.arco("pair", "--label", "right away")
+    expect(p.urls[0].startsWith(`${url}/#pair=`)).toBe(true)
+  } finally {
+    await host.arco("serve", "--no-relay")
+    slow.stop(true)
+  }
+}, 20_000)

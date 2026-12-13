@@ -59,6 +59,7 @@ export class RelayLink {
   private connected = false
   private error: string | null = null
   private web = false
+  private webCheck: Promise<void> = Promise.resolve()
   private pairFailures: number[] = []
 
   constructor(
@@ -74,7 +75,22 @@ export class RelayLink {
 
   start() {
     this.stopped = false
+    this.checkWeb()
     void this.open()
+  }
+
+  /** waits, at most ms, for the relay to say whether it serves the web app (pairing links then open on it). */
+  async webChecked(ms: number) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([this.webCheck, new Promise<void>((done) => (timer = setTimeout(done, ms)))])
+    clearTimeout(timer)
+  }
+
+  private checkWeb() {
+    this.webCheck = fetch(`${this.url}/health`, { signal: AbortSignal.timeout(10_000) })
+      .then((r) => r.json())
+      .then((h: { web?: unknown }) => void (this.web = h?.web === true))
+      .catch(() => {})
   }
 
   stop() {
@@ -125,10 +141,7 @@ export class RelayLink {
         this.attempt = 0
         this.host.log("relay", `connected to ${this.url}`)
         this.startPinging(ws)
-        void fetch(`${this.url}/health`, { signal: AbortSignal.timeout(10_000) })
-          .then((r) => r.json())
-          .then((h: { web?: unknown }) => (this.web = h?.web === true))
-          .catch(() => {})
+        this.checkWeb()
       } else if (m.t === "open" && typeof m.stream === "string") this.stream(base, room, m.stream)
     }
     ws.onerror = () => {}
