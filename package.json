@@ -25,8 +25,9 @@
     "load": "bun scripts/load.ts",
     "spec": "bun scripts/spec-vectors.ts",
     "install:local": "bun scripts/install.ts",
-    "build:web": "bun --cwd apps/web run build",
-    "dev:web": "bun --cwd apps/web run dev"
+    "build:web": "bun run --cwd apps/web build",
+    "deploy:relay": "bun run build:web && bun run --cwd services/relay deploy",
+    "dev:web": "bun run --cwd apps/web dev"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

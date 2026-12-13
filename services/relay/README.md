@@ -22,18 +22,18 @@ Each host's room is a Durable Object. Its sockets use the hibernation API: a roo
 sleeps, and costs nothing while it sleeps. The host's keep-alive ping is answered without waking the room.
 
 1. Create a free Cloudflare account at dash.cloudflare.com. You don't need a domain or a card for the free plan.
-2. Build the web app, then sign in and deploy from this folder:
+2. Sign in once, then build the web app and deploy, from the repository's root:
 
    ```sh
-   bun run build:web
-   cd services/relay
-   bunx wrangler login      # opens the browser once
-   bunx wrangler deploy     # prints the relay's address: https://arco-relay.<you>.workers.dev
+   bun run --cwd services/relay login     # opens the browser once
+   bun run deploy:relay                   # prints the relay's address: https://arco-relay.<you>.workers.dev
    ```
+
+   The scripts pin wrangler to 4.172.1, the last version that runs on Node 22.12; later ones need Node 22.19.
 
 3. On each host, run `arco serve --relay https://arco-relay.<you>.workers.dev`.
 
 The free plan has daily limits that reset at midnight UTC: 100,000 requests to the Worker and 100,000 Durable Object
 requests. WebSocket messages into a Durable Object count as one request per 20 messages, and messages it sends count
 for nothing. When a limit runs out, new connections fail until the reset. It never bills you. For more, Workers Paid
-costs $5 a month. To try the Worker locally without an account, run `bunx wrangler dev` in this folder.
+costs $5 a month. To try the Worker locally without an account, run `bun run --cwd services/relay dev`.
