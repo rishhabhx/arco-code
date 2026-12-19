@@ -6,6 +6,7 @@ import { CommandPalette } from "./components/palette/CommandPalette.tsx"
 import { Sidebar } from "./components/sidebar/Sidebar.tsx"
 import { ThreadView } from "./components/thread/ThreadView.tsx"
 import { useAccountsHere } from "./lib/account.ts"
+import { startJoinNotices } from "./lib/joinRequests.ts"
 import { startNotifications } from "./lib/notify.ts"
 import { navigate, useRoute } from "./router.ts"
 import { DeviceAuthorize } from "./screens/DeviceAuthorize.tsx"
@@ -60,6 +61,7 @@ export function App() {
     ready.finally(() => {
       setLoaded(true)
       startNotifications()
+      startJoinNotices()
     })
   }, [])
   // biome-ignore lint/correctness/useExhaustiveDependencies: the drawer closes when the page changes

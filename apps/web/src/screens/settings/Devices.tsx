@@ -12,6 +12,7 @@ import { confirm, Dialog } from "../../ui/dialog.tsx"
 import { RelativeTime } from "../../ui/misc.tsx"
 import { askText } from "../../ui/prompt.tsx"
 import { toast, toastError } from "../../ui/toast.tsx"
+import { AccountRows, JoinRequests } from "./Joining.tsx"
 import { can, Loading, NeedsScope, Row, Section, useAsk } from "./parts.tsx"
 
 export function QrCode({ text, className }: { text: string; className?: string }) {
@@ -222,9 +223,17 @@ export function Devices({ host }: { host: HostView }) {
               <Row key={u} title={<span className="font-mono text-xs">{u}</span>} />
             ))}
             <RelayRow host={host} relay={st.relay ?? null} admin={admin} onChange={status.reload} />
+            <AccountRows
+              host={host}
+              account={st.account ?? null}
+              approveDevices={st.approveDevices !== false}
+              admin={admin}
+              onChange={status.reload}
+            />
           </>
         )}
       </Section>
+      {admin && <JoinRequests host={host} onDecided={list.reload} />}
       <Section
         title="Devices"
         description="Each signs in with its own key. Removing one cuts it off at once."

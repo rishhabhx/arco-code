@@ -73,7 +73,10 @@ What changed in each release of arco, newest first. The format follows
     code; and your plan. The link `arco connect` prints opens a page on the relay that shows the code your
     terminal printed, for you to approve or deny. Signed in, the web app asks to join each of the account's
     machines not on it yet (each shows the request until you approve it there); one you remove on a device, or
-    that turns the device away, stays off that device until you add it again from Settings.
+    that turns the device away, stays off that device until you add it again from Settings. A device with admin
+    access to a machine gets a notice when someone asks to join it, and approves them (as watch only, operate or
+    full) or turns them away in Settings → Devices, which also shows the account the machine is linked to and
+    turns approval on or off.
 - Each release comes with a Homebrew formula, a Scoop manifest, WinGet manifests and an AUR package
   (`arcocode-bin`), made from its archives and their checksums, so arco can be installed through those package
   managers once they're published.
