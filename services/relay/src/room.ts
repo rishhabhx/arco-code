@@ -7,7 +7,10 @@
  *  - a room is named by the thumbprint of the host's identity key, and the host proves it holds that key to take
  *    the room, so no one else can answer for it.
  *  - a stream the host doesn't join soon is closed; what a device sent meanwhile waits, up to a limit.
- *  - nothing is kept: a relay that restarts only makes hosts and devices connect again.
+ *  - a device signed in to the host's account can ask to join it (src/accounts): the room hands the host the
+ *    request and keeps its answer for the device to fetch. only the host's own connection answers, and only the
+ *    account that asked reads the answer.
+ *  - nothing is kept: a relay that restarts only makes hosts and devices connect again (and ask again).
  *
  * the room knows sockets only by what it needs of them, so the same code runs on Bun and in a Durable Object.
  */
@@ -27,9 +30,35 @@ export const LIMITS = {
   /** bytes a device may send before its host joins the stream. */
   pending: 256 * 1024,
   /** how long the host has to join a stream. */
-  joinMs: 10_000,
+  streamJoinMs: 10_000,
   /** the largest message forwarded. */
   message: 1024 * 1024,
+  /** join requests waiting for one host's answer at once. */
+  joins: 16,
+  /** how long a join request, and then its answer, is kept. */
+  joinMs: 10 * 60_000,
+}
+
+/** a device on the host's account asking to join it, as the host is told. */
+export interface JoinRequest {
+  userId: string
+  email: string
+  name: string
+  deviceKey: unknown
+  label: string
+  platform: string | null
+}
+
+/** what a device asking to join hears: still waiting, or the host's answer. */
+export type JoinStatus =
+  | { status: "pending" }
+  | { status: "approved"; deviceId: string; scopes: string[] }
+  | { status: "refused"; reason: string }
+
+interface Join {
+  userId: string
+  state: JoinStatus
+  expires: number
 }
 
 interface Stream {
@@ -52,6 +81,7 @@ const token = () => {
 export class Room {
   private control: RelaySocket | null = null
   private streams = new Map<string, Stream>()
+  private joins = new Map<string, Join>()
   /** bytes forwarded each way, for limits and the operator's counts. */
   readonly counted = { up: 0, down: 0 }
 
@@ -105,7 +135,7 @@ export class Room {
       return null
     }
     const id = token()
-    const timer = setTimeout(() => this.end(id, CLOSE.timeout, "the host didn't answer"), LIMITS.joinMs)
+    const timer = setTimeout(() => this.end(id, CLOSE.timeout, "the host didn't answer"), LIMITS.streamJoinMs)
     this.streams.set(id, { device, host: null, pending: [], pendingBytes: 0, timer })
     this.control.send(JSON.stringify({ t: "open", stream: id }))
     return id
@@ -154,6 +184,45 @@ export class Room {
     try {
       s.host?.close(code, reason)
     } catch {}
+  }
+
+  /** a device on the host's account asks to join it: the request's id, or why it can't be asked now. */
+  requestJoin(req: JoinRequest): { id: string } | { error: "offline" | "busy" } {
+    this.pruneJoins()
+    if (!this.control) return { error: "offline" }
+    const waiting = [...this.joins.values()].filter((j) => j.state.status === "pending").length
+    if (waiting >= LIMITS.joins) return { error: "busy" }
+    const id = token()
+    this.joins.set(id, { userId: req.userId, state: { status: "pending" }, expires: Date.now() + LIMITS.joinMs })
+    this.control.send(JSON.stringify({ t: "join", id, ...req }))
+    return { id }
+  }
+
+  /** the host's answer to a join request; from anything but its control connection, nothing. */
+  answerJoin(
+    socket: RelaySocket,
+    m: { id?: unknown; ok?: unknown; deviceId?: unknown; scopes?: unknown; reason?: unknown },
+  ) {
+    if (socket !== this.control || typeof m.id !== "string") return
+    const j = this.joins.get(m.id)
+    if (j?.state.status !== "pending") return
+    j.state =
+      m.ok === true && typeof m.deviceId === "string" && Array.isArray(m.scopes)
+        ? { status: "approved", deviceId: m.deviceId, scopes: m.scopes.filter((x) => typeof x === "string") }
+        : { status: "refused", reason: typeof m.reason === "string" ? m.reason.slice(0, 200) : "refused" }
+    j.expires = Date.now() + LIMITS.joinMs
+  }
+
+  /** where a join request stands, for the account that asked; null for anyone else, or once it's gone. */
+  joinStatus(id: string, userId: string): JoinStatus | null {
+    this.pruneJoins()
+    const j = this.joins.get(id)
+    return j && j.userId === userId ? j.state : null
+  }
+
+  private pruneJoins() {
+    const now = Date.now()
+    for (const [id, j] of this.joins) if (j.expires < now) this.joins.delete(id)
   }
 
   get streamCount() {

@@ -145,7 +145,7 @@ test("a host's ping is answered", async () => {
 
 test("a stream the host doesn't join, or floods before it does, is closed", async () => {
   const was = { ...LIMITS }
-  LIMITS.joinMs = 200
+  LIMITS.streamJoinMs = 200
   LIMITS.pending = 1000
   try {
     const h = await host()

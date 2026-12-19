@@ -10,7 +10,7 @@ import { accountsRoute } from "./accounts/http.ts"
 import { migrate } from "./accounts/migrate.ts"
 import { type AccountsConfig, type Auth, makeAuth, PLAN_HOSTS } from "./accounts/options.ts"
 import { closed, health, opened, received, type Side, sideOf } from "./endpoint.ts"
-import { LIMITS, Room } from "./room.ts"
+import { type JoinRequest, LIMITS, Room } from "./room.ts"
 import { webAppResponse } from "@arco/core/remote/webapp"
 
 type Data = { room: string; side: Side }
@@ -44,6 +44,8 @@ export function startRelay(
   let auth: Auth | null = null
   const accountsCtx = {
     online: async (room: string) => rooms.get(room)?.online ?? false,
+    join: async (room: string, req: JoinRequest) => rooms.get(room)?.requestJoin(req) ?? { error: "offline" as const },
+    joinStatus: async (room: string, id: string, userId: string) => rooms.get(room)?.joinStatus(id, userId) ?? null,
     planHosts: opts.accounts?.planHosts === undefined ? PLAN_HOSTS : opts.accounts.planHosts,
   }
   const server: Server<Data> = Bun.serve<Data>({

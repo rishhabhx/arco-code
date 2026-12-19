@@ -47,13 +47,18 @@ export async function received(room: Room, side: Side, socket: RelaySocket, data
     if (side.joined) room.fromHost(side.stream, data)
     return
   }
-  // a host's control connection says who it is, then only "ping" (to keep it open through whatever is between).
+  // a host's control connection says who it is, then "ping" (to keep it open through whatever is between) and its
+  // answers to devices asking to join it.
   if (data === PING) return socket.send(PONG)
-  if (side.registered || typeof data !== "string") return
+  if (typeof data !== "string") return
   let m: any = null
   try {
     m = JSON.parse(data)
   } catch {}
+  if (side.registered) {
+    if (m?.t === "join-answer") room.answerJoin(socket, m)
+    return
+  }
   if (m?.t === "register" && (await room.register(socket, side.nonce, m))) side.registered = true
   else socket.close(CLOSE.refused, "that isn't this room's host key")
 }

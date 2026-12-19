@@ -6,17 +6,27 @@
  *   POST   /api/hosts               link a host: it signs linkText with its identity key
  *   DELETE /api/hosts/:hostId       the account lets a host go
  *   POST   /api/hosts/unlink        a host leaves its account, signing unlinkText (no sign-in needed)
+ *   POST   /api/hosts/:hostId/join  a device signed in to the account asks to join one of its hosts, with its key
+ *   GET    /api/hosts/:hostId/join/:id   the host's answer: still waiting, approved (the device's id), or refused
  *
+ * a device that joins is paired with the host as if by a link: the host keeps the device's key, and the device
+ * reaches it end to end through the relay. the relay says who asked; the host decides (by default, a person
+ * approves each device on the host).
  * a path that isn't one of these is left to the relay (null).
  */
 import { isPublicJwk, type PublicJwk, thumbprint, verify } from "@arco/core/remote/keys"
 import { LINK_PROOF_MS, linkText, unlinkText } from "@arco/core/remote/relay-wire"
+import type { JoinRequest, JoinStatus } from "../room.ts"
 import type { Auth } from "./options.ts"
 
 /** what the account paths need from the relay they run on. */
 export interface AccountsContext {
   /** whether the host whose key names this room is connected to it now. */
   online(room: string): Promise<boolean>
+  /** hands a host a device's request to join it. */
+  join(room: string, req: JoinRequest): Promise<{ id: string } | { error: "offline" | "busy" }>
+  /** where a join request stands, for the account that made it. */
+  joinStatus(room: string, id: string, userId: string): Promise<JoinStatus | null>
   /** hosts per plan; null: no cap. */
   planHosts: Record<string, number> | null
 }
@@ -147,6 +157,41 @@ export async function accountsRoute(req: Request, auth: Auth, ctx: AccountsConte
     return Response.json({ hostId, removed: true })
   }
 
+  const join = path.match(/^\/api\/hosts\/([^/]+)\/join(?:\/([^/]+))?$/)
+  if (join) {
+    const hostId = decodeURIComponent(join[1]!)
+    const row = (await hosts()).find((h) => h.hostId === hostId)
+    if (!row) return fail(404, "not_found", `No host ${hostId} on this account.`)
+    const host = { hostId, hostKey: JSON.parse(row.hostKey) as PublicJwk, room: row.room, label: row.label }
+    if (join[2] === undefined && req.method === "POST") {
+      const body = (await req.json().catch(() => null)) as {
+        deviceKey?: unknown
+        label?: unknown
+        platform?: unknown
+      } | null
+      if (!isPublicJwk(body?.deviceKey)) return fail(400, "invalid_arguments", "Joining a host takes the device's key.")
+      const asked = await ctx.join(row.room, {
+        userId: user.id,
+        email: user.email,
+        name: user.name,
+        deviceKey: body.deviceKey,
+        label: cleanLabel(body.label, "device"),
+        platform: typeof body.platform === "string" ? cleanLabel(body.platform, "").slice(0, 32) || null : null,
+      })
+      if ("error" in asked)
+        return asked.error === "offline"
+          ? fail(409, "host_offline", `${row.label} isn't connected to the relay.`)
+          : fail(429, "too_many_requests", `${row.label} has too many devices waiting to join. Try again later.`)
+      return Response.json({ requestId: asked.id, status: "pending", ...host }, { status: 202 })
+    }
+    if (join[2] !== undefined && req.method === "GET") {
+      const st = await ctx.joinStatus(row.room, decodeURIComponent(join[2]), user.id)
+      if (!st)
+        return fail(404, "not_found", "No such request: it was answered long ago, or the relay restarted. Ask again.")
+      return Response.json({ ...st, ...host })
+    }
+  }
+
   return fail(404, "not_found", "No such path.")
 }
 
@@ -198,9 +243,9 @@ function fresh(at: string): boolean {
   return Number.isFinite(t) && Math.abs(Date.now() - t) <= LINK_PROOF_MS
 }
 
-function cleanLabel(v: unknown): string {
+function cleanLabel(v: unknown, fallback = "host"): string {
   const s = typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, "").trim() : ""
-  return s.slice(0, LABEL_MAX) || "host"
+  return s.slice(0, LABEL_MAX) || fallback
 }
 
 const fail = (status: number, error: string, message: string, extra?: Record<string, unknown>) =>

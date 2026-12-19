@@ -6,11 +6,11 @@
  *
  * deploy (on your own Cloudflare account): `bun run deploy:relay` at the root. local: `bun run --cwd services/relay dev`.
  */
-import { accountsRoute } from "./accounts/http.ts"
+import { type AccountsContext, accountsRoute } from "./accounts/http.ts"
 import { consume, type LimitRule, type LimitWindow, prune } from "./accounts/limits.ts"
 import { type Auth, makeAuth, PLAN_HOSTS } from "./accounts/options.ts"
 import { closed, health, opened, ROOM, received, type Side, sideOf } from "./endpoint.ts"
-import { CLOSE, PING, PONG, type RelaySocket, Room } from "./room.ts"
+import { CLOSE, type JoinRequest, type JoinStatus, PING, PONG, type RelaySocket, Room } from "./room.ts"
 import { WEB_HEADERS } from "@arco/core/remote/web-headers"
 
 // the few Workers types this needs, so the workspace doesn't carry Cloudflare's.
@@ -87,13 +87,33 @@ function limitsIn(ns: DurableObjectNamespace) {
   }
 }
 
-/** whether a host is connected to its room: asked of the room's object. */
-async function roomOnline(env: Env, room: string): Promise<boolean> {
+/**
+ * what the account paths ask of a room, answered by the room's object (they hold its host's connection): whether
+ * the host is there, and the join requests it's handed. these paths are the Worker's own: nothing from outside
+ * reaches them.
+ */
+async function askRoom<T>(env: Env, room: string, path: string, body?: unknown): Promise<T> {
   const r = await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(
-    new Request(`https://room/status?room=${encodeURIComponent(room)}`),
+    new Request(`https://room${path}${path.includes("?") ? "&" : "?"}room=${encodeURIComponent(room)}`, {
+      method: body === undefined ? "GET" : "POST",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
   )
-  return ((await r.json()) as { online?: boolean }).online === true
+  return (await r.json()) as T
 }
+
+const roomsOf = (env: Env): Omit<AccountsContext, "planHosts"> => ({
+  online: async (room) => (await askRoom<{ online?: boolean }>(env, room, "/status")).online === true,
+  join: (room, req) => askRoom(env, room, "/join", req),
+  joinStatus: async (room, id, userId) =>
+    (
+      await askRoom<{ status: JoinStatus | null }>(
+        env,
+        room,
+        `/join-status?id=${encodeURIComponent(id)}&user=${encodeURIComponent(userId)}`,
+      )
+    ).status,
+})
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -102,7 +122,7 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       const a = accounts(env, req)
       if (!a) return Response.json({ error: "no_accounts" }, { status: 404 })
-      const ctx = { online: (room: string) => roomOnline(env, room), planHosts: PLAN_HOSTS }
+      const ctx = { ...roomsOf(env), planHosts: PLAN_HOSTS }
       return (await accountsRoute(req, a, ctx)) ?? new Response("not found\n", { status: 404 })
     }
     const at = sideOf(url)
@@ -178,11 +198,15 @@ export class RoomObject {
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url)
-    // the Worker asking whether this room's host is here (an account's list of hosts).
-    if (url.pathname === "/status") {
+    // the Worker asking for the account paths (askRoom): whether the host is here, and join requests.
+    if (url.pathname === "/status" || url.pathname === "/join" || url.pathname === "/join-status") {
       const name = url.searchParams.get("room") ?? ""
       if (!ROOM.test(name)) return new Response("not a room\n", { status: 400 })
-      return Response.json({ online: this.roomFor(name).online })
+      const room = this.roomFor(name)
+      if (url.pathname === "/status") return Response.json({ online: room.online })
+      if (url.pathname === "/join") return Response.json(room.requestJoin((await req.json()) as JoinRequest))
+      const { searchParams: q } = url
+      return Response.json({ status: room.joinStatus(q.get("id") ?? "", q.get("user") ?? "") })
     }
     const at = sideOf(url)
     if (!at) return new Response("not found\n", { status: 404 })
