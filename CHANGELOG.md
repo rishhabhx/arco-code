@@ -68,6 +68,9 @@ What changed in each release of arco, newest first. The format follows
     approves it from their account on the relay, checking the code it printed. On a relay with accounts the web
     app has a sign-in (GitHub or a passkey) and your picture at the foot of the sidebar; with no computer yet it
     shows how to connect one and lists the account's computers to join, each waiting for approval on the computer.
+    Manage account (from your picture) has your profile; your passkeys, where you're signed in and deleting the
+    account; the machines linked to it, how many your plan allows and the machines waiting to join, each with its
+    code; and your plan.
 - Each release comes with a Homebrew formula, a Scoop manifest, WinGet manifests and an AUR package
   (`arcocode-bin`), made from its archives and their checksums, so arco can be installed through those package
   managers once they're published.

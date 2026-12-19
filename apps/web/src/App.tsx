@@ -1,5 +1,6 @@
 /** the app's shell: sidebar beside the current page (a drawer on a phone), and the hosts that hold every dialog. */
 import { useCallback, useEffect, useState } from "react"
+import { AccountDialog } from "./components/account/AccountDialog.tsx"
 import { SignInDialog } from "./components/account/SignIn.tsx"
 import { CommandPalette } from "./components/palette/CommandPalette.tsx"
 import { Sidebar } from "./components/sidebar/Sidebar.tsx"
@@ -75,6 +76,7 @@ export function App() {
       <TooltipProvider>
         {accountsHere && route.name !== "add" ? <HostedEmpty /> : <AddHost first />}
         <SignInDialog />
+        <AccountDialog />
         <Toaster />
       </TooltipProvider>
     )
@@ -136,6 +138,7 @@ export function App() {
       </div>
       <CommandPalette />
       <SignInDialog />
+      <AccountDialog />
       <ConfirmHost />
       <PromptHost />
       <Toaster />

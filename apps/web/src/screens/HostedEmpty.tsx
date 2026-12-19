@@ -5,6 +5,7 @@
 import { Check, Copy } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { AccountHostRows } from "../components/account/AccountHosts.tsx"
+import { SidebarAvatar } from "../components/account/SidebarAccount.tsx"
 import { openSignIn } from "../components/account/SignIn.tsx"
 import { auth } from "../lib/account.ts"
 import { navigate } from "../router.ts"
@@ -13,8 +14,9 @@ import { Button } from "../ui/button.tsx"
 export function HostedEmpty() {
   return (
     <div className="flex h-dvh min-h-0 flex-1 flex-col bg-background">
-      <header className="safe-top flex h-12 shrink-0 items-center border-b px-4">
+      <header className="safe-top flex h-12 shrink-0 items-center justify-between border-b px-4">
         <span className="text-sm font-medium text-muted-foreground/60">arco</span>
+        <SidebarAvatar side="bottom" />
       </header>
       <div className="flex flex-1 items-center justify-center p-6">
         <div className="flex w-full max-w-sm flex-col items-center gap-6 text-center">

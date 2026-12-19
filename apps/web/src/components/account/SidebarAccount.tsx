@@ -2,11 +2,12 @@
  * the account at the foot of the sidebar: a button to sign in, or the signed-in person's picture with what they
  * can do. nothing at all when the page isn't a relay that keeps accounts.
  */
-import { LogIn, LogOut } from "lucide-react"
+import { LogIn, LogOut, Settings } from "lucide-react"
 import { auth, useAccountsHere } from "../../lib/account.ts"
 import { cn } from "../../ui/cn.ts"
 import { Menu, MenuItem, MenuSeparator } from "../../ui/menu.tsx"
 import { toastError } from "../../ui/toast.tsx"
+import { openAccount } from "./AccountDialog.tsx"
 import { Avatar } from "./Avatar.tsx"
 import { openSignIn } from "./SignIn.tsx"
 
@@ -33,20 +34,20 @@ function SignInRow() {
   )
 }
 
-/** the signed-in person's picture in the footer; a menu of their account. */
-export function SidebarAvatar() {
+/** the signed-in person's picture in the footer (or a page's header); a menu of their account. */
+export function SidebarAvatar({ side = "top" }: { side?: "top" | "bottom" }) {
   const here = useAccountsHere()
   if (!here) return null
-  return <AvatarMenu />
+  return <AvatarMenu side={side} />
 }
 
-function AvatarMenu() {
+function AvatarMenu({ side }: { side: "top" | "bottom" }) {
   const { data } = auth.useSession()
   if (!data) return null
   const me = data.user
   return (
     <Menu
-      side="top"
+      side={side}
       align="end"
       trigger={
         <button
@@ -66,6 +67,9 @@ function AvatarMenu() {
         </div>
       </div>
       <MenuSeparator />
+      <MenuItem icon={<Settings />} onClick={() => openAccount()}>
+        Manage account
+      </MenuItem>
       <MenuItem
         icon={<LogOut />}
         onClick={() => {
