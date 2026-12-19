@@ -5,13 +5,42 @@
  * account has a plan; everyone is on the free one for now.
  */
 import { passkey } from "@better-auth/passkey"
-import { type BetterAuthOptions, betterAuth } from "better-auth"
+import { type BetterAuthOptions, type BetterAuthPlugin, betterAuth } from "better-auth"
 import { bearer, deviceAuthorization, oneTimeToken, testUtils } from "better-auth/plugins"
 
 type RateLimitStorage = NonNullable<NonNullable<BetterAuthOptions["rateLimit"]>["customStorage"]>
 
 /** the client id arco's CLI asks for a device code with. */
 export const CLI_CLIENT = "arco-cli"
+
+/** how many hosts each plan links; a plan not named links as many as it likes. */
+export const PLAN_HOSTS: Record<string, number> = { free: 3 }
+
+/**
+ * arco's own tables, beside Better Auth's. a host linked to an account: its id, its identity key (and the room
+ * that key names on this relay), and what it calls itself. a host is linked to one account at a time.
+ */
+const arcoTables = {
+  id: "arco",
+  schema: {
+    host: {
+      fields: {
+        userId: {
+          type: "string",
+          required: true,
+          references: { model: "user", field: "id", onDelete: "cascade" },
+          index: true,
+        },
+        hostId: { type: "string", required: true },
+        hostKey: { type: "string", required: true },
+        room: { type: "string", required: true, index: true },
+        label: { type: "string", required: true },
+        createdAt: { type: "date", required: true },
+        updatedAt: { type: "date", required: true },
+      },
+    },
+  },
+} satisfies BetterAuthPlugin
 
 export interface AccountsConfig {
   /** where the relay is reached: links, cookies and passkeys are made for it. */
@@ -26,6 +55,8 @@ export interface AccountsConfig {
   limits?: RateLimitStorage
   /** requests per window, by address and path; Better Auth's (100 a minute, fewer for signing in) when not given. */
   rateLimit?: { window: number; max: number }
+  /** hosts per plan (PLAN_HOSTS when not given); null: no cap, as on a relay of your own. */
+  planHosts?: Record<string, number> | null
   /** tests sign people in without GitHub. */
   test?: boolean
 }
@@ -42,6 +73,8 @@ export function authOptions(database: BetterAuthOptions["database"], c: Accounts
       additionalFields: {
         // only the relay sets it: not at sign-up, not from a profile, not by the person.
         plan: { type: "string", required: false, defaultValue: "free", input: false },
+        // a cap for this account alone, in place of its plan's: set by the relay's operator, never by the person.
+        hostLimit: { type: "number", required: false, input: false },
       },
     },
     advanced: {
@@ -71,6 +104,7 @@ export function authOptions(database: BetterAuthOptions["database"], c: Accounts
       }),
       bearer(),
       oneTimeToken(),
+      arcoTables,
       ...(c.test ? [testUtils()] : []),
     ],
   } satisfies BetterAuthOptions

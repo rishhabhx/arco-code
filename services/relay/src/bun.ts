@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import type { Server } from "bun"
 import { accountsRoute } from "./accounts/http.ts"
 import { migrate } from "./accounts/migrate.ts"
-import { type AccountsConfig, type Auth, makeAuth } from "./accounts/options.ts"
+import { type AccountsConfig, type Auth, makeAuth, PLAN_HOSTS } from "./accounts/options.ts"
 import { closed, health, opened, received, type Side, sideOf } from "./endpoint.ts"
 import { LIMITS, Room } from "./room.ts"
 import { webAppResponse } from "@arco/core/remote/webapp"
@@ -42,6 +42,10 @@ export function startRelay(
   }
 
   let auth: Auth | null = null
+  const accountsCtx = {
+    online: async (room: string) => rooms.get(room)?.online ?? false,
+    planHosts: opts.accounts?.planHosts === undefined ? PLAN_HOSTS : opts.accounts.planHosts,
+  }
   const server: Server<Data> = Bun.serve<Data>({
     port: opts.port ?? 8787,
     hostname: opts.hostname ?? "127.0.0.1",
@@ -53,7 +57,7 @@ export function startRelay(
         const r = new Request(req)
         const via = opts.accounts?.ipHeader
         r.headers.set(CLIENT_IP, (via ? req.headers.get(via) : srv.requestIP(req)?.address) ?? "")
-        return (await accountsRoute(r, auth)) ?? notFound()
+        return (await accountsRoute(r, auth, accountsCtx)) ?? notFound()
       }
       const data = sideOf(url)
       if (!data) {
@@ -136,7 +140,8 @@ if (import.meta.main) {
     port: arg("--port") ? Number(arg("--port")) : undefined,
     hostname: process.env.HOST,
     web,
-    accounts: db ? { db, github, baseURL: arg("--public-url"), ipHeader: arg("--ip-header") } : null,
+    // a relay of your own caps no one's hosts.
+    accounts: db ? { db, github, baseURL: arg("--public-url"), ipHeader: arg("--ip-header"), planHosts: null } : null,
   })
   console.log(`arco relay on ${r.url}`)
 }

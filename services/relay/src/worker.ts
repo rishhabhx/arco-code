@@ -8,8 +8,8 @@
  */
 import { accountsRoute } from "./accounts/http.ts"
 import { consume, type LimitRule, type LimitWindow, prune } from "./accounts/limits.ts"
-import { type Auth, makeAuth } from "./accounts/options.ts"
-import { closed, health, opened, received, type Side, sideOf } from "./endpoint.ts"
+import { type Auth, makeAuth, PLAN_HOSTS } from "./accounts/options.ts"
+import { closed, health, opened, ROOM, received, type Side, sideOf } from "./endpoint.ts"
 import { CLOSE, PING, PONG, type RelaySocket, Room } from "./room.ts"
 import { WEB_HEADERS } from "@arco/core/remote/web-headers"
 
@@ -87,6 +87,14 @@ function limitsIn(ns: DurableObjectNamespace) {
   }
 }
 
+/** whether a host is connected to its room: asked of the room's object. */
+async function roomOnline(env: Env, room: string): Promise<boolean> {
+  const r = await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(
+    new Request(`https://room/status?room=${encodeURIComponent(room)}`),
+  )
+  return ((await r.json()) as { online?: boolean }).online === true
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url)
@@ -94,7 +102,8 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       const a = accounts(env, req)
       if (!a) return Response.json({ error: "no_accounts" }, { status: 404 })
-      return (await accountsRoute(req, a)) ?? new Response("not found\n", { status: 404 })
+      const ctx = { online: (room: string) => roomOnline(env, room), planHosts: PLAN_HOSTS }
+      return (await accountsRoute(req, a, ctx)) ?? new Response("not found\n", { status: 404 })
     }
     const at = sideOf(url)
     if (!at) {
@@ -168,7 +177,14 @@ export class RoomObject {
   }
 
   async fetch(req: Request): Promise<Response> {
-    const at = sideOf(new URL(req.url))
+    const url = new URL(req.url)
+    // the Worker asking whether this room's host is here (an account's list of hosts).
+    if (url.pathname === "/status") {
+      const name = url.searchParams.get("room") ?? ""
+      if (!ROOM.test(name)) return new Response("not a room\n", { status: 400 })
+      return Response.json({ online: this.roomFor(name).online })
+    }
+    const at = sideOf(url)
     if (!at) return new Response("not found\n", { status: 404 })
     const room = this.roomFor(at.room)
     const pair = new WebSocketPair()

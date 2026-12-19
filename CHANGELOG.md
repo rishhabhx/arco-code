@@ -56,7 +56,9 @@ What changed in each release of arco, newest first. The format follows
     A relay can keep accounts: people sign in with GitHub (name and email only) or a passkey, never a password, and
     arco's CLI signs in with a code approved in the browser; on Cloudflare in D1, on Bun in an SQLite file
     (`--accounts`). Accounts are optional, and off until set up (`services/relay/README.md`). Signing in is rate
-    limited by address, on Cloudflare across every copy of the Worker.
+    limited by address, on Cloudflare across every copy of the Worker. An account links hosts: a host signs the link
+    with its identity key, the account lists its hosts and which are connected, a plan caps how many (3 on the free
+    one; no cap on a relay of your own), and a host leaves by the account or by its own signature.
 - Each release comes with a Homebrew formula, a Scoop manifest, WinGet manifests and an AUR package
   (`arcocode-bin`), made from its archives and their checksums, so arco can be installed through those package
   managers once they're published.

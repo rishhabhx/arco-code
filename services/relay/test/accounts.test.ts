@@ -53,6 +53,7 @@ test("the account is the signed-in person's, on the free plan; signed out, there
   expect(r.status).toBe(200)
   expect(await r.json()).toEqual({
     user: { id: user.id, name: "Ada", email: "ada@example.com", image: null, plan: "free" },
+    hosts: { used: 0, limit: 3 },
   })
 })
 

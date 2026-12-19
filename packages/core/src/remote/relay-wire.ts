@@ -11,14 +11,25 @@
  */
 export const RELAY_VERSION = "arco-relay/1"
 
-/** what a host signs to take its room: bound to this relay connection's nonce. */
 /** what a host sends on its control connection to keep it open, and the relay's answer. */
 export const PING = "ping"
 export const PONG = "pong"
 /** how often a host pings; two unanswered and it connects again. */
 export const PING_MS = 30_000
 
+/** what a host signs to take its room: bound to this relay connection's nonce. */
 export const registerText = (room: string, nonce: string) => `${RELAY_VERSION}\nhost\n${room}\n${nonce}`
+
+/**
+ * what a host signs to be linked to an account on a relay (POST /api/hosts), and to leave it (POST
+ * /api/hosts/unlink): bound to the relay, the account and the time, so it can't be used for another of either, and
+ * is accepted for LINK_PROOF_MS either side of it. replayed, it only does again what was done.
+ */
+export const linkText = (relay: string, userId: string, hostId: string, at: string) =>
+  `${RELAY_VERSION}\nlink\n${new URL(relay).origin}\n${userId}\n${hostId}\n${at}`
+export const unlinkText = (relay: string, hostId: string, at: string) =>
+  `${RELAY_VERSION}\nunlink\n${new URL(relay).origin}\n${hostId}\n${at}`
+export const LINK_PROOF_MS = 5 * 60_000
 
 /** close codes: why a relay connection ended, for the side that reads them. */
 export const CLOSE = {
