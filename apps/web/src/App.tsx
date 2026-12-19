@@ -8,6 +8,7 @@ import { ThreadView } from "./components/thread/ThreadView.tsx"
 import { useAccountsHere } from "./lib/account.ts"
 import { startNotifications } from "./lib/notify.ts"
 import { navigate, useRoute } from "./router.ts"
+import { DeviceAuthorize } from "./screens/DeviceAuthorize.tsx"
 import { HostedEmpty } from "./screens/HostedEmpty.tsx"
 import { AddHost, PairFromLink } from "./screens/Pair.tsx"
 import { NewThread } from "./screens/NewThread.tsx"
@@ -69,6 +70,18 @@ export function App() {
   const accountsHere = useAccountsHere()
   if (!loaded) return null
   if (pairing) return <PairFromLink link={pairing} done={done} />
+  // a relay's page for approving arco connect: a page of its own, signed in or not, with or without computers.
+  if (route.name === "device" && accountsHere !== null) {
+    if (accountsHere === undefined) return null
+    return (
+      <TooltipProvider>
+        <DeviceAuthorize code={route.code} />
+        <SignInDialog />
+        <Toaster />
+      </TooltipProvider>
+    )
+  }
+
   // no computer yet: on a relay with accounts, sign in and connect one; anywhere, a pairing link.
   if (hosts.length === 0 && route.name !== "settings") {
     if (accountsHere === undefined) return null

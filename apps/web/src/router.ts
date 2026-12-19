@@ -11,6 +11,8 @@ export type Route =
   | { name: "activity" }
   | { name: "issues" }
   | { name: "thread"; hostId: string; sessionId: string }
+  /** a relay's page for letting arco on a computer use your account (arco connect). */
+  | { name: "device"; code: string | null }
 
 function parse(): Route {
   const p = location.pathname
@@ -21,6 +23,7 @@ function parse(): Route {
     return { name: "new", hostId: q.get("host"), project: q.get("project") }
   }
   if (p === "/add") return { name: "add" }
+  if (p === "/device") return { name: "device", code: new URLSearchParams(location.search).get("user_code") || null }
   if (p === "/pulls") return { name: "pulls" }
   if (p === "/runs") return { name: "runs" }
   if (p === "/activity") return { name: "activity" }
