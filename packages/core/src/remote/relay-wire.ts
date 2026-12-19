@@ -29,6 +29,12 @@ export const linkText = (relay: string, userId: string, hostId: string, at: stri
   `${RELAY_VERSION}\nlink\n${new URL(relay).origin}\n${userId}\n${hostId}\n${at}`
 export const unlinkText = (relay: string, hostId: string, at: string) =>
   `${RELAY_VERSION}\nunlink\n${new URL(relay).origin}\n${hostId}\n${at}`
+/**
+ * what a host signs to ask an account it isn't signed in to to take it (POST /api/host-requests, arco connect
+ * --for <email>): the account's owner approves it, signed in on the relay.
+ */
+export const requestText = (relay: string, email: string, hostId: string, at: string) =>
+  `${RELAY_VERSION}\nrequest\n${new URL(relay).origin}\n${email.trim().toLowerCase()}\n${hostId}\n${at}`
 export const LINK_PROOF_MS = 5 * 60_000
 
 /** close codes: why a relay connection ended, for the side that reads them. */

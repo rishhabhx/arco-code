@@ -7,6 +7,7 @@ import { Database } from "bun:sqlite"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import type { Server } from "bun"
 import { accountsRoute } from "./accounts/http.ts"
+import { consume, type LimitRule, type LimitWindow, prune } from "./accounts/limits.ts"
 import { migrate } from "./accounts/migrate.ts"
 import { type AccountsConfig, type Auth, makeAuth, PLAN_HOSTS } from "./accounts/options.ts"
 import { closed, health, opened, received, type Side, sideOf } from "./endpoint.ts"
@@ -42,10 +43,16 @@ export function startRelay(
   }
 
   let auth: Auth | null = null
+  const windows = new Map<string, LimitWindow>()
   const accountsCtx = {
     online: async (room: string) => rooms.get(room)?.online ?? false,
     join: async (room: string, req: JoinRequest) => rooms.get(room)?.requestJoin(req) ?? { error: "offline" as const },
     joinStatus: async (room: string, id: string, userId: string) => rooms.get(room)?.joinStatus(id, userId) ?? null,
+    address: (req: Request) => req.headers.get(CLIENT_IP) ?? "",
+    limit: async (key: string, rule: LimitRule) => {
+      prune(windows, 3600)
+      return consume(windows, key, rule)
+    },
     planHosts: opts.accounts?.planHosts === undefined ? PLAN_HOSTS : opts.accounts.planHosts,
   }
   const server: Server<Data> = Bun.serve<Data>({

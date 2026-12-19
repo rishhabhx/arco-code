@@ -39,6 +39,27 @@ const arcoTables = {
         updatedAt: { type: "date", required: true },
       },
     },
+    // a host asking an account it isn't signed in to to take it (requests.ts): kept until it runs out.
+    hostRequest: {
+      fields: {
+        email: { type: "string", required: true, index: true },
+        hostId: { type: "string", required: true },
+        hostKey: { type: "string", required: true },
+        room: { type: "string", required: true, index: true },
+        label: { type: "string", required: true },
+        code: { type: "string", required: true },
+        status: { type: "string", required: true },
+        userId: {
+          type: "string",
+          required: false,
+          references: { model: "user", field: "id", onDelete: "cascade" },
+        },
+        address: { type: "string", required: false },
+        createdAt: { type: "date", required: true },
+        expiresAt: { type: "date", required: true, index: true },
+        decidedAt: { type: "date", required: false },
+      },
+    },
   },
 } satisfies BetterAuthPlugin
 

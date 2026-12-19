@@ -102,7 +102,7 @@ async function askRoom<T>(env: Env, room: string, path: string, body?: unknown):
   return (await r.json()) as T
 }
 
-const roomsOf = (env: Env): Omit<AccountsContext, "planHosts"> => ({
+const roomsOf = (env: Env): Pick<AccountsContext, "online" | "join" | "joinStatus"> => ({
   online: async (room) => (await askRoom<{ online?: boolean }>(env, room, "/status")).online === true,
   join: (room, req) => askRoom(env, room, "/join", req),
   joinStatus: async (room, id, userId) =>
@@ -122,7 +122,13 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       const a = accounts(env, req)
       if (!a) return Response.json({ error: "no_accounts" }, { status: 404 })
-      const ctx = { ...roomsOf(env), planHosts: PLAN_HOSTS }
+      const limits = env.LIMITS ? limitsIn(env.LIMITS) : null
+      const ctx: AccountsContext = {
+        ...roomsOf(env),
+        address: (r) => r.headers.get("cf-connecting-ip") ?? "",
+        limit: async (key, rule) => (limits ? limits.consume(key, rule) : { allowed: true, retryAfter: null }),
+        planHosts: PLAN_HOSTS,
+      }
       return (await accountsRoute(req, a, ctx)) ?? new Response("not found\n", { status: 404 })
     }
     const at = sideOf(url)
