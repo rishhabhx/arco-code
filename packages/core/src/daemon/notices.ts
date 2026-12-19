@@ -1,4 +1,7 @@
-/** telling the user: notices gathered for a moment, then sent to the desktop, ntfy or a webhook. */
+/**
+ * telling the user: notices gathered for a moment, then sent to the desktop, ntfy or a webhook, paired browsers (web
+ * push), and the phones of the account the host is linked to (phones.ts).
+ */
 import path from "node:path"
 import { appendFileSync } from "node:fs"
 import type { Daemon } from "../daemon.ts"
@@ -16,6 +19,7 @@ import {
 import { roleOf } from "../coordination/subagents.ts"
 import { sendPush } from "../remote/push.ts"
 import { vapidOf } from "./handlers/remote.ts"
+import { pushToPhones } from "./phones.ts"
 
 /** something the user waits on happened in a session: tell them shortly, with whatever else happens meanwhile. */
 export function notice(d: Daemon, rt: Runtime, kind: NotifyKind, text?: string) {
@@ -59,12 +63,12 @@ export function notice(d: Daemon, rt: Runtime, kind: NotifyKind, text?: string) 
 export async function sendNotices(
   d: Daemon,
   batch = d.notices,
-): Promise<{ desktop: boolean; ntfy: string | null; webhook: string | null; push: number }> {
+): Promise<{ desktop: boolean; ntfy: string | null; webhook: string | null; push: number; phones: number }> {
   if (batch === d.notices) {
     d.noticeTimer = null
     d.notices = []
   }
-  const sent = { desktop: false, ntfy: null as string | null, webhook: null as string | null, push: 0 }
+  const sent = { desktop: false, ntfy: null as string | null, webhook: null as string | null, push: 0, phones: 0 }
   if (!batch.length) return sent
   // worded now, not when it happened: what came with it (when a limit resets) is known by now.
   batch = batch.map((n) => {
@@ -142,6 +146,16 @@ export async function sendNotices(
       }),
     )
   }
+  // the phones of the account this host is linked to, through its relay.
+  if (d.devices.account())
+    posts.push(
+      pushToPhones(d, batch, sum, urgent).then(
+        (n) => {
+          sent.phones = n
+        },
+        (e) => log(`notices to phones: ${(e as Error).message}`),
+      ),
+    )
   await Promise.all(posts)
   return sent
 }

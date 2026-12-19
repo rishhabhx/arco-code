@@ -80,7 +80,9 @@ What changed in each release of arco, newest first. The format follows
     reached at an address of its own, with the relay kept for when that doesn't answer.
   - A relay with accounts takes phones' sign-ups for notices and passes machines' notices on to them through
     Apple's and Google's push services, encrypted by the machine for each phone so neither the relay nor the push
-    service can read them (credentials in `services/relay/README.md`).
+    service can read them (credentials in `services/relay/README.md`). A machine linked with `arco connect` sends
+    its notices to the account's phones that asked for that kind; `arco settings notify --test` says how many took
+    it. The account dialog's Mobile clients page lists the phones, what each hears about and its last notice.
 - Each release comes with a Homebrew formula, a Scoop manifest, WinGet manifests and an AUR package
   (`arcocode-bin`), made from its archives and their checksums, so arco can be installed through those package
   managers once they're published.

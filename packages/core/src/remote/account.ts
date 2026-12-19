@@ -6,8 +6,8 @@
  */
 import { ArcoError } from "../protocol.ts"
 import type { PublicJwk } from "./keys.ts"
-import { sign } from "./keys.ts"
-import { linkText, requestText, unlinkText } from "./relay-wire.ts"
+import { sha256, sign } from "./keys.ts"
+import { linkText, pushSendText, pushTargetsText, requestText, unlinkText } from "./relay-wire.ts"
 
 /** the client id arco's CLI signs in as (the relay accepts no other). */
 export const CLI_CLIENT = "arco-cli"
@@ -167,6 +167,67 @@ export async function unlinkHost(
   if (status !== 200)
     throw new ArcoError("unlink_failed", `The relay didn't let this host go: ${String(body.message ?? status)}`)
   return body.unlinked === true
+}
+
+/** one of the account's phones, as a linked host learns it: its key and secret for notices, and what it wants. */
+export interface PushTarget {
+  id: string
+  p256dh: string
+  auth: string
+  notify: string[]
+}
+
+type HostKeyed = { hostId: string; key: { privateKey: CryptoKey; publicJwk: PublicJwk } }
+
+/** the phones of the account this host is linked to, asked with the host's signature. */
+export async function pushTargets(relay: string, host: HostKeyed, f: Fetch = fetch): Promise<PushTarget[]> {
+  const at = new Date().toISOString()
+  const sig = await sign(host.key.privateKey, pushTargetsText(relay, host.hostId, at))
+  const { status, body } = await call(
+    relay,
+    "/api/push/targets",
+    { method: "POST", body: JSON.stringify({ hostId: host.hostId, hostKey: host.key.publicJwk, at, sig }) },
+    f,
+  )
+  if (status !== 200)
+    throw new ArcoError("push_failed", `The relay didn't say which phones: ${String(body.message ?? status)}`)
+  return Array.isArray(body.devices) ? (body.devices as PushTarget[]) : []
+}
+
+/** a notice sealed for one phone (encryptPayload), to send through the relay. */
+export interface SealedNotice {
+  device: string
+  sealed: string
+  urgent: boolean
+  tag: string | null
+}
+
+/** hands sealed notices to the relay, signed over exactly what's sent; says which phones are gone. */
+export async function pushSend(
+  relay: string,
+  host: HostKeyed,
+  messages: SealedNotice[],
+  f: Fetch = fetch,
+): Promise<{ sent: number; gone: string[]; failed: { device: string; error: string }[] }> {
+  const at = new Date().toISOString()
+  const raw = JSON.stringify(messages)
+  const sig = await sign(host.key.privateKey, pushSendText(relay, host.hostId, at, await sha256(raw)))
+  const { status, body } = await call(
+    relay,
+    "/api/push/send",
+    {
+      method: "POST",
+      body: JSON.stringify({ hostId: host.hostId, hostKey: host.key.publicJwk, at, sig, messages: raw }),
+    },
+    f,
+  )
+  if (status !== 200)
+    throw new ArcoError("push_failed", `The relay didn't take the notices: ${String(body.message ?? status)}`)
+  return {
+    sent: Number(body.sent) || 0,
+    gone: Array.isArray(body.gone) ? (body.gone as string[]) : [],
+    failed: Array.isArray(body.failed) ? (body.failed as { device: string; error: string }[]) : [],
+  }
 }
 
 /** ends the token's session on the relay; done once the host is linked, so nothing here can act as the account. */

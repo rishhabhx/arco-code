@@ -12,6 +12,8 @@ import { startRelay } from "../../../services/relay/src/bun.ts"
 import { Catalog, Connection, memoryStorage, RelayAccount } from "../../client/src/index.ts"
 import { exportPublic, newKeyPair, thumbprint } from "../../core/src/remote/keys.ts"
 import { removeWhenFree } from "../../core/test/support/cleanup.ts"
+import { newReceiver } from "../../core/test/support/push-receiver.ts"
+import type { PushNote, PushTo } from "../../../services/relay/src/accounts/pushers.ts"
 import { cli, isolatedEnv, MAIN } from "./harness.ts"
 
 const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "arco-connect-")))
@@ -20,7 +22,12 @@ const env = isolatedEnv(path.join(tmp, "host"), "connect-host", {
   extra: { ARCO_REMOTE_PORT: "0", ARCO_NO_BROWSER: "1", ARCO_NOTIFY_LOG: notices },
 })
 const { arco, run } = cli(env, () => tmp)
-const relay = startRelay({ port: 0, accounts: { test: true, pollSeconds: 1 } })
+// what the relay would hand to Apple's or Google's push service, instead of handing it over.
+const pushed: { to: PushTo; note: PushNote }[] = []
+const relay = startRelay({
+  port: 0,
+  accounts: { test: true, pollSeconds: 1, push: { capture: (to, note) => void pushed.push({ to, note }) } },
+})
 
 afterAll(async () => {
   await run("daemon", "stop")
@@ -350,6 +357,53 @@ test("a machine with no browser asks an account by email; its owner approves it 
   expect(refused.exit).toBe(1)
   expect(refused.said).toContain("request_rejected")
   expect((await arco("connect", "status")).account).toBeNull()
+}, 60_000)
+
+test("a phone on the account gets the host's notices, sealed for it alone, through the relay", async () => {
+  const { hostId } = await arco("serve")
+  const { token } = await connectAs("fy@connect.dev", "fy-desk")
+  const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" }
+  // the phone signs up with its push service's address and its own key for notices.
+  const phone = await newReceiver()
+  const put = await fetch(`${relay.url}/api/push/devices`, {
+    method: "PUT",
+    headers: auth,
+    body: JSON.stringify({
+      platform: "ios",
+      token: "apns-fy",
+      p256dh: phone.p256dh,
+      auth: phone.auth,
+      label: "fy-phone",
+    }),
+  })
+  expect(put.status).toBe(201)
+  await until(async () => (await (await fetch(`${relay.url}/api/hosts`, { headers: auth })).json()).hosts[0]?.online)
+
+  // a device asks to join: the host tells the account's phone.
+  pushed.length = 0
+  const pair = await newKeyPair(false)
+  const asked = await fetch(`${relay.url}/api/hosts/${hostId}/join`, {
+    method: "POST",
+    headers: auth,
+    body: JSON.stringify({ deviceKey: await exportPublic(pair.publicKey), label: "fy-tablet", platform: "web" }),
+  })
+  expect(asked.status).toBe(202)
+  const [got] = await until(async () => pushed.length > 0 && pushed, 15_000)
+  expect(got!.to).toEqual({ platform: "ios", token: "apns-fy", sandbox: false })
+  expect(got!.note.urgent).toBe(true)
+  // the relay handed over only what it can't read: the phone's key opens it.
+  expect(got!.note.sealed).not.toContain("fy-tablet")
+  const opened = JSON.parse(await phone.open(new Uint8Array(Buffer.from(got!.note.sealed, "base64url"))))
+  expect(opened).toMatchObject({
+    hostId,
+    url: "/settings/devices",
+    title: expect.stringContaining("A device wants to join"),
+  })
+  expect(opened.body).toContain("fy-tablet")
+
+  const [w] = await arco("devices", "requests")
+  await arco("devices", "deny", w.id)
+  await arco("connect", "off")
 }, 60_000)
 
 test("a relay that keeps no accounts says so", async () => {
