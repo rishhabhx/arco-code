@@ -1,5 +1,9 @@
-/** remote access: this machine as a host (serve, pair, devices) and as a device of other hosts (hosts). */
+/**
+ * remote access: this machine as a host (serve, pair, devices, connect) and as a device of other hosts (hosts).
+ */
 import { ArcoError } from "@arco/core/protocol"
+import { startSignIn, waitForSignIn } from "@arco/core/remote/account"
+import { openUrl } from "@arco/core/platform/open-url"
 import type { Command, CommandModule, OfflineCtx } from "./shared.ts"
 import { boxTable, flagText, out } from "./shared.ts"
 import { qrLines } from "../qr.ts"
@@ -166,5 +170,74 @@ async function hostsCommand({ rest, flags, json }: OfflineCtx): Promise<number> 
   return 0
 }
 
-export const commands: CommandModule["commands"] = { serve: serveCommand, pair: pairCommand, devices: devicesCommand }
+/**
+ * arco connect [--relay <address>] [--label <name>] [--no-browser] | off | status: links this machine to your account
+ * on a relay, signing in with a code you approve in the browser. linked, it's on the account's list on every device
+ * signed in to it. this machine keeps which account it's on, never a way to act as it.
+ */
+const connectCommand: Command = async ({ c, rest, flags, json }) => {
+  const sub = rest[0]
+  if (sub === "off") {
+    const r = await c.request("connect.unlink")
+    out(json, r, () =>
+      r.error
+        ? `This machine left ${r.account.email}'s account here, but the relay couldn't be told (${r.error}). Remove it on the account's page too.`
+        : `This machine left ${r.account.email}'s account on ${r.account.relay}.`,
+    )
+    return 0
+  }
+  const st = await c.request("remote.status")
+  if (sub === "status") {
+    const a = st.account
+    out(json, { account: a, relay: st.relay }, () =>
+      a
+        ? [
+            `Linked to ${a.email}'s account on ${a.relay}.`,
+            st.relay?.connected
+              ? "Connected to the relay: devices signed in to the account can reach this machine."
+              : st.relay?.error
+                ? `✗ Not connected to the relay: ${st.relay.error}`
+                : "Not connected to the relay yet.",
+          ].join("\n")
+        : "This machine isn't linked to an account. Link it: arco connect --relay https://<relay>",
+    )
+    return 0
+  }
+  if (sub !== undefined) throw new ArcoError("invalid_arguments", "arco connect takes off or status.", "arco connect")
+  const relay = (flagText(flags, "relay") ?? st.account?.relay ?? st.relay?.url ?? "").replace(/\/+$/, "")
+  if (!relay)
+    throw new ArcoError(
+      "missing_argument",
+      "Name the relay your account is on.",
+      "arco connect --relay https://<relay>",
+    )
+  const code = await startSignIn(relay)
+  const opened = flags.browser !== false && openUrl(code.url)
+  process.stderr.write(
+    [
+      `To link this machine, sign in on the relay and approve the code ${code.userCode}:`,
+      "",
+      `    ${code.url}`,
+      "",
+      opened ? "(opened in your browser) Waiting…" : "Waiting…",
+      "",
+    ].join("\n"),
+  )
+  const token = await waitForSignIn(relay, code)
+  const r = await c.request("connect.link", { token, relay, label: flagText(flags, "label") })
+  out(json, r, () =>
+    [
+      `Linked as ${r.label} to ${r.account.email}'s account on ${relay}${r.limit === null ? "" : ` (${r.used} of ${r.limit} machines)`}.`,
+      "Devices signed in to the account can reach it, end to end encrypted. Leave with: arco connect off",
+    ].join("\n"),
+  )
+  return 0
+}
+
+export const commands: CommandModule["commands"] = {
+  serve: serveCommand,
+  pair: pairCommand,
+  devices: devicesCommand,
+  connect: connectCommand,
+}
 export const offline: CommandModule["offline"] = { hosts: hostsCommand }

@@ -2,6 +2,7 @@
  * the devices paired with this host, the pairings not yet redeemed, and the host's own identity, kept in the store
  * (spec/store/004-devices.sql). a pairing's secret is never kept, only its hash; it works once, before it expires.
  */
+import type { LinkedAccount } from "./account.ts"
 import type { Database } from "bun:sqlite"
 import { isPublicJwk, newKeyPair, type PublicJwk, randomId, sha256, thumbprint } from "./keys.ts"
 import { parseScopes, type Scope } from "./scopes.ts"
@@ -80,6 +81,17 @@ export class Devices {
       "sign",
     ])
     return { privateKey, publicJwk }
+  }
+
+  /** the account on a relay this host is linked to (arco connect); null when it's linked to none. */
+  account(): LinkedAccount | null {
+    const row = this.db.query("SELECT value FROM host WHERE key = 'account'").get() as { value: string } | null
+    return row ? (JSON.parse(row.value) as LinkedAccount) : null
+  }
+
+  setAccount(a: LinkedAccount | null) {
+    if (a) this.db.query("INSERT OR REPLACE INTO host (key, value) VALUES ('account', ?)").run(JSON.stringify(a))
+    else this.db.query("DELETE FROM host WHERE key = 'account'").run()
   }
 
   /** the identity key's public half, once identity() has made it; null before. */

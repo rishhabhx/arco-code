@@ -57,6 +57,8 @@ export interface AccountsConfig {
   rateLimit?: { window: number; max: number }
   /** hosts per plan (PLAN_HOSTS when not given); null: no cap, as on a relay of your own. */
   planHosts?: Record<string, number> | null
+  /** seconds between a CLI's asks while it waits for its code to be approved (5). */
+  pollSeconds?: number
   /** tests sign people in without GitHub. */
   test?: boolean
 }
@@ -100,7 +102,7 @@ export function authOptions(database: BetterAuthOptions["database"], c: Accounts
         verificationUri: "/device",
         validateClient: (id) => id === CLI_CLIENT,
         expiresIn: "10m",
-        interval: "5s",
+        interval: `${c.pollSeconds ?? 5}s`,
       }),
       bearer(),
       oneTimeToken(),

@@ -145,6 +145,8 @@ function status(d: Daemon) {
     connected: [...d.conns].flatMap((c) => (c.principal.kind === "device" ? [c.principal.deviceId] : [])),
     /** the relay devices reach this host through: whether it's connected there, and why not. */
     relay: d.relay?.state() ?? null,
+    /** the account on a relay this host is linked to (arco connect). */
+    account: d.devices.account(),
   }
 }
 

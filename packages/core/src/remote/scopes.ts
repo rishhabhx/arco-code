@@ -52,6 +52,8 @@ export const METHOD_SCOPES: Record<Method, MethodScope> = {
   "devices.pair": "admin",
   "devices.revoke": "admin",
   "devices.rename": "admin",
+  "connect.link": "admin",
+  "connect.unlink": "admin",
 
   // accounts.
   "account.list": "read",

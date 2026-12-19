@@ -220,6 +220,10 @@ Usage
   arco pair [--scope read|operate|full] [--label phone] [--minutes 5]
                                 a one-time link a device pairs with; operate (the default) can run and
                                 answer agents but not type into terminals; full can do everything
+  arco connect [--relay <address>] [--label <name>] [--no-browser] | off | status
+                                link this machine to your account on a relay: sign in with a code you
+                                approve in the browser, and every device signed in to the account can
+                                reach it; off leaves the account
   arco devices [rm <id> | rename <id> <name>]
                                 the devices paired with this machine; rm revokes one at once
   arco hosts [add '<link>' [--name n] [--url u] | rm <name>]

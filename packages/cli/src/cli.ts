@@ -76,7 +76,7 @@ const areas: [() => Promise<CommandModule>, string[]][] = [
   [system, ["daemon", "update", "doctor", "triage", "keys"]],
   [agent, ["agent"]],
   [font, ["font"]],
-  [remote, ["serve", "pair", "devices", "hosts"]],
+  [remote, ["serve", "pair", "devices", "connect", "hosts"]],
 ]
 /** where each command's code is (aliases included). */
 const COMMANDS = new Map(areas.flatMap(([load, names]) => names.map((n) => [n, load] as const)))

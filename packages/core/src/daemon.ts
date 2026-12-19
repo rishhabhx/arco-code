@@ -38,6 +38,7 @@ import type { ProbeState } from "./daemon/probes.ts"
 import { skillsHandlers } from "./daemon/handlers/skills.ts"
 import { agentHandlers } from "./daemon/handlers/agent.ts"
 import { chatHandlers } from "./daemon/handlers/chat.ts"
+import { connectHandlers } from "./daemon/handlers/connect.ts"
 import { remoteHandlers, startListening } from "./daemon/handlers/remote.ts"
 import { Devices } from "./remote/devices.ts"
 import type { RelayLink } from "./remote/relay.ts"
@@ -649,6 +650,7 @@ export class Daemon {
     ...agentHandlers(this),
     ...chatHandlers(this),
     ...remoteHandlers(this),
+    ...connectHandlers(this),
   } satisfies Record<string, Handler>
 
   /**
