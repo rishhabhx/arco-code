@@ -6,7 +6,7 @@
 import type { SessionInfo } from "@arco/core/types"
 import { Connection, type ConnectionOptions } from "./connection.ts"
 import { Observable } from "./observable.ts"
-import { ensureKey, pair } from "./pairing.ts"
+import { ensureKey, health, PairingError, pair } from "./pairing.ts"
 import { joinAccountHost, type RelayAccount } from "./account.ts"
 import type { ClientStorage, DeviceKey, HostRecord } from "./storage.ts"
 import { type ProjectsState, projectsStore, sessionsStore, type SessionsState } from "./stores.ts"
@@ -69,6 +69,24 @@ export class Catalog {
     })
     this.key = await ensureKey(this.storage)
     this.remove(host.hostId)
+    return this.add(host)
+  }
+
+  /**
+   * reach a host this device has (joined through a relay, say) at an address of its own from now on, the relay
+   * staying the way in when that address doesn't answer. the address must answer as this host: take it from the
+   * host itself (remote.status), and the host's identity key is still the one it paired with.
+   */
+  async reachDirectly(hostId: string, url: string): Promise<HostView> {
+    const all = await this.storage.loadHosts()
+    const kept = all.find((h) => h.hostId === hostId)
+    if (!kept) throw new PairingError("not_paired", `This device has no host ${hostId}.`)
+    const at = new URL(url).origin
+    const h = await health(at)
+    if (h.hostId !== hostId) throw new PairingError("wrong_host", `${at} is ${h.label}, not ${kept.label}.`)
+    const host: HostRecord = { ...kept, url: at }
+    await this.storage.saveHosts(all.map((x) => (x.hostId === hostId ? host : x)))
+    this.remove(hostId)
     return this.add(host)
   }
 

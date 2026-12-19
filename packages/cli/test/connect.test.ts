@@ -273,6 +273,15 @@ test("an app joins an account's host through the client: approved on the host, i
     await until(async () => view.conn.phase === "live", 15_000)
     expect(view.conn.state.get().route).toBe("relay")
     expect((await view.conn.request("daemon.info")).pid).toBeGreaterThan(0)
+
+    // the host's own address, as it says through the relay: reached there from now on, the relay kept behind it.
+    const { urls } = await view.conn.request("remote.status")
+    await expect(catalog.reachDirectly(hostId, relay.url)).rejects.toThrow("isn't an arco host")
+    const direct = await catalog.reachDirectly(hostId, urls[0]!)
+    expect(direct.host).toMatchObject({ hostId, url: new URL(urls[0]!).origin, relay: relay.url })
+    await until(async () => direct.conn.phase === "live", 15_000)
+    expect(direct.conn.state.get().route).toBe("direct")
+    expect((await direct.conn.request("daemon.info")).pid).toBeGreaterThan(0)
   } finally {
     catalog.close()
   }

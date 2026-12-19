@@ -76,7 +76,8 @@ What changed in each release of arco, newest first. The format follows
     that turns the device away, stays off that device until you add it again from Settings. A device with admin
     access to a machine gets a notice when someone asks to join it, and approves them (as watch only, operate or
     full) or turns them away in Settings → Devices, which also shows the account the machine is linked to and
-    turns approval on or off.
+    turns approval on or off. A machine reached only through the relay can be paired directly from Settings: it's
+    reached at an address of its own, with the relay kept for when that doesn't answer.
 - Each release comes with a Homebrew formula, a Scoop manifest, WinGet manifests and an AUR package
   (`arcocode-bin`), made from its archives and their checksums, so arco can be installed through those package
   managers once they're published.

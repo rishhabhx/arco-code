@@ -1,6 +1,6 @@
 /** this device's own settings: theme, notifications, and the hosts it's paired with. */
 import type { HostView } from "@arco/client"
-import { Bell, BellRing, Monitor, MonitorSmartphone, Moon, Plus, Sun, Trash2 } from "lucide-react"
+import { Bell, BellRing, Monitor, MonitorSmartphone, Moon, Plus, Sun, Trash2, Waypoints } from "lucide-react"
 import { useEffect, useState } from "react"
 import { ConnDot } from "../../components/sidebar/Sidebar.tsx"
 import {
@@ -15,10 +15,11 @@ import { askNotifications } from "../../lib/notify.ts"
 import { disablePush, enablePush, pushState, pushSupported } from "../../lib/push.ts"
 import { setTheme, type ThemePref, useTheme } from "../../lib/theme.ts"
 import { navigate } from "../../router.ts"
-import { catalog, useHosts, useObservable } from "../../state.ts"
+import { catalog, useHosts, useLive, useObservable } from "../../state.ts"
 import { Button } from "../../ui/button.tsx"
 import { cn } from "../../ui/cn.ts"
 import { confirm } from "../../ui/dialog.tsx"
+import { Menu, MenuItem } from "../../ui/menu.tsx"
 import { toast, toastError } from "../../ui/toast.tsx"
 import { Tip } from "../../ui/tooltip.tsx"
 import { Row, Section } from "./parts.tsx"
@@ -76,6 +77,75 @@ function PushToggle({ h }: { h: HostView }) {
   )
 }
 
+const originOf = (u: string) => {
+  try {
+    return new URL(u).origin
+  } catch {
+    return u
+  }
+}
+const loopback = (u: string) => /^https?:\/\/(127\.|localhost|\[::1\])/.test(u)
+
+/**
+ * a host this device reaches only through its relay (joined from the account): reached at an address of its own
+ * instead, the relay kept for when that doesn't answer. only addresses this page can open are offered: an https page
+ * can't open plain ws://, and the host's loopback address is the host's alone.
+ */
+function PairDirectly({ h }: { h: HostView }) {
+  const live = useLive(h)
+  const [urls, setUrls] = useState<string[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const onRelay = Boolean(h.host.relay) && originOf(h.host.url) === originOf(h.host.relay ?? "")
+  useEffect(() => {
+    if (!onRelay || !live) return
+    h.conn
+      .request("remote.status")
+      .then((st) => setUrls(st.urls))
+      .catch(() => setUrls(null))
+  }, [h, onRelay, live])
+  if (!onRelay || !urls) return null
+  const usable = urls.filter(
+    (u) => (location.protocol !== "https:" || u.startsWith("https:")) && (!loopback(u) || loopback(location.href)),
+  )
+  if (!usable.length) return null
+  const go = async (url: string) => {
+    setBusy(true)
+    try {
+      await catalog.reachDirectly(h.host.hostId, url)
+      toast(`Reaching ${h.host.label} at ${originOf(url)}; its relay stays behind it`)
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const tip = "Reach it at its own address; the relay is kept for when that doesn't answer"
+  if (usable.length === 1)
+    return (
+      <Tip content={tip}>
+        <Button variant="ghost" disabled={busy} onClick={() => void go(usable[0]!)}>
+          <Waypoints /> Pair directly
+        </Button>
+      </Tip>
+    )
+  return (
+    <Menu
+      align="end"
+      trigger={
+        <Button variant="ghost" disabled={busy}>
+          <Waypoints /> Pair directly
+        </Button>
+      }
+    >
+      {usable.map((u) => (
+        <MenuItem key={u} onClick={() => void go(u)}>
+          {originOf(u)}
+        </MenuItem>
+      ))}
+    </Menu>
+  )
+}
+
 function HostRow({ h }: { h: HostView }) {
   const st = useObservable(h.conn.state)
   return (
@@ -89,6 +159,7 @@ function HostRow({ h }: { h: HostView }) {
       }
       detail={`${st.route === "relay" && st.phase === "live" ? `through its relay (${h.host.relay})` : h.host.url} · ${h.host.scopes.join(", ")}${st.version ? ` · arco ${st.version}` : ""}${st.error && st.phase !== "live" ? ` · ${st.error}` : ""}`}
     >
+      <PairDirectly h={h} />
       <PushToggle h={h} />
       <Button
         variant="ghost"
