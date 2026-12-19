@@ -200,7 +200,9 @@ or a passkey, never a password, and arco's CLI signs in with a code approved in 
 one file (`options.ts`) for both relays, on D1 on Cloudflare and SQLite on Bun; their tables are made only by the SQL
 files in `services/relay/migrations` (`wrangler d1 migrations apply` there, `migrate.ts` on Bun), and
 `bun run --cwd services/relay migration <name>` writes the next one when the setup changes. An account never holds
-a way into a host: what reaches a host is still only a device's key, end to end.
+a way into a host: what reaches a host is still only a device's key, end to end. Deleting an account takes
+everything kept about it with it: its sessions, sign-ins and passkeys, the hosts it linked, and requests made for
+its email.
 
 ### crates
 

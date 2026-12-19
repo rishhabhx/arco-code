@@ -99,6 +99,24 @@ export function authOptions(database: BetterAuthOptions["database"], c: Accounts
         // a cap for this account alone, in place of its plan's: set by the relay's operator, never by the person.
         hostLimit: { type: "number", required: false, input: false },
       },
+      // a person deletes their own account from a session signed in within the last day (Better Auth's fresh age):
+      // older, they sign in again first.
+      deleteUser: { enabled: true },
+    },
+    databaseHooks: {
+      user: {
+        delete: {
+          // the hosts it linked go with it (so do its sessions and sign-ins), and so do requests made for its
+          // email that no one decided yet: nothing about the account stays behind.
+          after: async (user, ctx) => {
+            const db = ctx?.context.adapter
+            if (!db) return
+            await db.deleteMany({ model: "host", where: [{ field: "userId", value: user.id }] })
+            await db.deleteMany({ model: "hostRequest", where: [{ field: "userId", value: user.id }] })
+            await db.deleteMany({ model: "hostRequest", where: [{ field: "email", value: user.email.toLowerCase() }] })
+          },
+        },
+      },
     },
     advanced: {
       // over https the session cookie is Secure (and httpOnly, as always): no page script and no plain connection

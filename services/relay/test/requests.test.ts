@@ -167,3 +167,24 @@ test("requests are counted by address and by email", async () => {
     REQUEST_RULE.max = was
   }
 })
+
+test("deleting the account takes its hosts and the requests made for its email with it", async () => {
+  const gone = await person("gone@requests.dev")
+  const linked = await newHost("h_deleted1")
+  const asked = await (await askFor(linked, "gone@requests.dev")).json()
+  expect(
+    (await call(`/api/host-requests/${asked.requestId}/approve`, { method: "POST", headers: gone.auth })).status,
+  ).toBe(200)
+  // a second host asks and is still waiting when the account goes.
+  expect((await askFor(await newHost("h_waiting1"), "gone@requests.dev")).status).toBe(202)
+
+  const r = await call("/api/auth/delete-user", { method: "POST", headers: gone.auth, body: {} })
+  expect(r.status).toBe(200)
+  expect((await call("/api/account", { headers: gone.auth })).status).toBe(401)
+
+  const db = (await relay.auth!.$context).adapter
+  expect(await db.findMany({ model: "host", where: [{ field: "userId", value: gone.user.id }] })).toEqual([])
+  expect(await db.findMany({ model: "hostRequest", where: [{ field: "email", value: "gone@requests.dev" }] })).toEqual(
+    [],
+  )
+})
