@@ -3,6 +3,7 @@
  * show the first few until asked; done threads can be hidden.
  */
 import type { ConnectionState } from "@arco/client"
+import { SidebarAccountMachines } from "../account/AccountHosts.tsx"
 import { SidebarAvatar, SidebarSignIn } from "../account/SidebarAccount.tsx"
 import {
   ChevronRight,
@@ -264,6 +265,7 @@ export function Sidebar({ route, onClose }: { route: Route; onClose?: () => void
             No hosts yet. Run arco pair on one and open its link.
           </p>
         )}
+        <SidebarAccountMachines />
       </nav>
       <SelectionBar />
       <SidebarSignIn />

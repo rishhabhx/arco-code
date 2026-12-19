@@ -3,6 +3,13 @@ import type { HostView } from "@arco/client"
 import { Bell, BellRing, Monitor, MonitorSmartphone, Moon, Plus, Sun, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { ConnDot } from "../../components/sidebar/Sidebar.tsx"
+import {
+  accountHosts,
+  joinAccountMachine,
+  leaveAccountMachine,
+  notJoined,
+  useAccountHostsState,
+} from "../../lib/accountHosts.ts"
 import { useLocal } from "../../lib/local.ts"
 import { askNotifications } from "../../lib/notify.ts"
 import { disablePush, enablePush, pushState, pushSupported } from "../../lib/push.ts"
@@ -97,11 +104,37 @@ function HostRow({ h }: { h: HostView }) {
           // its push subscription goes with it, while it can still be told.
           await disablePush(h).catch(() => {})
           await catalog.forget(h.host.hostId)
+          // one of the account's machines isn't joined here again until picked.
+          if (accountHosts.get().hosts?.some((a) => a.hostId === h.host.hostId)) leaveAccountMachine(h.host.hostId)
         }}
       >
         <Trash2 />
       </Button>
     </Row>
+  )
+}
+
+/** the account's machines left out on this device (removed here, or it turned this device away): each can be added. */
+function LeftOutMachines() {
+  const s = useAccountHostsState()
+  useHosts()
+  const rows = notJoined(s).filter((h) => h.left && !h.joining)
+  if (!rows.length) return null
+  return (
+    <Section title="On your account" description="Your account's machines that aren't on this device.">
+      {rows.map((h) => (
+        <Row
+          key={h.hostId}
+          icon={<Monitor />}
+          title={h.label}
+          detail={`${h.left === "refused" ? "It turned this device away" : "Removed on this device"} · ${h.online ? "online" : "offline"}`}
+        >
+          <Button disabled={!h.online} onClick={() => joinAccountMachine(h.hostId)}>
+            <Plus /> Add
+          </Button>
+        </Row>
+      ))}
+    </Section>
   )
 }
 
@@ -176,6 +209,7 @@ export function General() {
           <HostRow key={h.host.hostId} h={h} />
         ))}
       </Section>
+      <LeftOutMachines />
     </>
   )
 }

@@ -7,6 +7,7 @@ import { Dialog as D } from "@base-ui/react/dialog"
 import { Server, ShieldCheck, Sparkles, UserRound, X } from "lucide-react"
 import { type ReactNode, useEffect, useSyncExternalStore } from "react"
 import { auth, useAccountsHere } from "../../lib/account.ts"
+import { useAccountMachines } from "../../lib/accountHosts.ts"
 import { navigate } from "../../router.ts"
 import { cn } from "../../ui/cn.ts"
 import { ConnectPage } from "./pages/Connect.tsx"
@@ -51,6 +52,8 @@ function Account() {
   )
   const { data, isPending } = auth.useSession()
   const signedIn = Boolean(data)
+  // the account's machines join this device while someone is signed in.
+  useAccountMachines(signedIn)
 
   // the relay's /account link: open the account's machines, signing in first if need be. the path stays until
   // then, so a sign-in through GitHub comes back to it.

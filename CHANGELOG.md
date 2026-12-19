@@ -71,7 +71,9 @@ What changed in each release of arco, newest first. The format follows
     Manage account (from your picture) has your profile; your passkeys, where you're signed in and deleting the
     account; the machines linked to it, how many your plan allows and the machines waiting to join, each with its
     code; and your plan. The link `arco connect` prints opens a page on the relay that shows the code your
-    terminal printed, for you to approve or deny.
+    terminal printed, for you to approve or deny. Signed in, the web app asks to join each of the account's
+    machines not on it yet (each shows the request until you approve it there); one you remove on a device, or
+    that turns the device away, stays off that device until you add it again from Settings.
 - Each release comes with a Homebrew formula, a Scoop manifest, WinGet manifests and an AUR package
   (`arcocode-bin`), made from its archives and their checksums, so arco can be installed through those package
   managers once they're published.
