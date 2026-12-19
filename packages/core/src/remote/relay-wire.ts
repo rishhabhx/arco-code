@@ -35,6 +35,15 @@ export const unlinkText = (relay: string, hostId: string, at: string) =>
  */
 export const requestText = (relay: string, email: string, hostId: string, at: string) =>
   `${RELAY_VERSION}\nrequest\n${new URL(relay).origin}\n${email.trim().toLowerCase()}\n${hostId}\n${at}`
+/**
+ * what a host linked to an account signs to push to the account's phones: to learn which there are and their keys
+ * (POST /api/push/targets), and to send each one a notice it encrypted for that phone alone (POST /api/push/send,
+ * over the digest of exactly what it sends). the relay only forwards what it can't read.
+ */
+export const pushTargetsText = (relay: string, hostId: string, at: string) =>
+  `${RELAY_VERSION}\npush-targets\n${new URL(relay).origin}\n${hostId}\n${at}`
+export const pushSendText = (relay: string, hostId: string, at: string, digest: string) =>
+  `${RELAY_VERSION}\npush-send\n${new URL(relay).origin}\n${hostId}\n${at}\n${digest}`
 export const LINK_PROOF_MS = 5 * 60_000
 
 /** close codes: why a relay connection ended, for the side that reads them. */

@@ -10,6 +10,7 @@ import { accountsRoute } from "./accounts/http.ts"
 import { consume, type LimitRule, type LimitWindow, prune } from "./accounts/limits.ts"
 import { migrate } from "./accounts/migrate.ts"
 import { type AccountsConfig, type Auth, makeAuth, PLAN_HOSTS } from "./accounts/options.ts"
+import { makePusher, pushFromEnv } from "./accounts/pushers.ts"
 import { closed, health, opened, received, type Side, sideOf } from "./endpoint.ts"
 import { type JoinRequest, LIMITS, Room } from "./room.ts"
 import { webAppResponse } from "@arco/core/remote/webapp"
@@ -54,6 +55,7 @@ export function startRelay(
       return consume(windows, key, rule)
     },
     planHosts: opts.accounts?.planHosts === undefined ? PLAN_HOSTS : opts.accounts.planHosts,
+    push: makePusher(opts.accounts?.push),
   }
   const server: Server<Data> = Bun.serve<Data>({
     port: opts.port ?? 8787,
@@ -148,12 +150,17 @@ if (import.meta.main) {
     process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET
       ? { clientId: process.env.GITHUB_CLIENT_ID, clientSecret: process.env.GITHUB_CLIENT_SECRET }
       : null
+  // notices to phones need the app's publisher's credentials: APNS_TEAM_ID, APNS_KEY_ID, APNS_KEY (the .p8's text)
+  // and APNS_TOPIC (the app's bundle id) for iPhones; FCM_SERVICE_ACCOUNT (the service account's JSON) for Android.
+  const push = pushFromEnv(process.env)
   const r = startRelay({
     port: arg("--port") ? Number(arg("--port")) : undefined,
     hostname: process.env.HOST,
     web,
     // a relay of your own caps no one's hosts.
-    accounts: db ? { db, github, baseURL: arg("--public-url"), ipHeader: arg("--ip-header"), planHosts: null } : null,
+    accounts: db
+      ? { db, github, baseURL: arg("--public-url"), ipHeader: arg("--ip-header"), planHosts: null, push }
+      : null,
   })
   console.log(`arco relay on ${r.url}`)
 }

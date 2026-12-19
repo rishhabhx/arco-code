@@ -4,6 +4,7 @@ import { LINK_PROOF_MS } from "@arco/core/remote/relay-wire"
 import type { JoinRequest, JoinStatus } from "../room.ts"
 import type { LimitRule } from "./limits.ts"
 import type { Auth } from "./options.ts"
+import type { Pusher } from "./pushers.ts"
 
 /** what the account paths need from the relay they run on. */
 export interface AccountsContext {
@@ -17,6 +18,8 @@ export interface AccountsContext {
   address(req: Request): string
   /** counts a request against a limit kept across every copy of the relay. */
   limit(key: string, rule: LimitRule): Promise<{ allowed: boolean; retryAfter: number | null }>
+  /** hands sealed notices to phones' push services. */
+  push: Pusher
   /** hosts per plan; null: no cap. */
   planHosts: Record<string, number> | null
 }

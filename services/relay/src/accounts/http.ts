@@ -9,6 +9,7 @@
  *   POST   /api/hosts/:hostId/join  a device signed in to the account asks to join one of its hosts, with its key
  *   GET    /api/hosts/:hostId/join/:id   the host's answer: still waiting, approved (the device's id), or refused
  *   …      /api/host-requests…      a host asking an account it isn't signed in to to take it (requests.ts)
+ *   …      /api/push…               the account's phones, and its hosts' notices to them (push.ts)
  *
  * a device that joins is paired with the host as if by a link: the host keeps the device's key, and the device
  * reaches it end to end through the relay. the relay says who asked; the host decides (by default, a person
@@ -18,6 +19,7 @@
 import { isPublicJwk, type PublicJwk, thumbprint, verify } from "@arco/core/remote/keys"
 import { linkText, unlinkText } from "@arco/core/remote/relay-wire"
 import type { Auth } from "./options.ts"
+import { hostPushRoute, ownerPushRoute } from "./push.ts"
 import { hostRequestsRoute, ownerRequestsRoute } from "./requests.ts"
 import {
   type AccountsContext,
@@ -43,6 +45,9 @@ export async function accountsRoute(req: Request, auth: Auth, ctx: AccountsConte
   if (path === "/api/hosts/unlink" && req.method === "POST") return unlink(req, auth)
   const asked = await hostRequestsRoute(req, path, auth, ctx)
   if (asked) return asked
+  // nor does a host pushing to its account's phones: it signs that too.
+  const pushed = await hostPushRoute(req, path, auth, ctx)
+  if (pushed) return pushed
 
   const s = await auth.api.getSession({ headers: req.headers })
   if (!s) return fail(401, "signed_out", "Sign in first.")
@@ -54,6 +59,8 @@ export async function accountsRoute(req: Request, auth: Auth, ctx: AccountsConte
   const limit = limitOf(user, ctx)
   const owned = await ownerRequestsRoute(req, path, auth, ctx, user)
   if (owned) return owned
+  const phones = await ownerPushRoute(req, path, auth, ctx, user)
+  if (phones) return phones
 
   if (path === "/api/account" && req.method === "GET") {
     const used = (await hosts()).length

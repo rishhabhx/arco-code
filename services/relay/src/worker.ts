@@ -9,6 +9,7 @@
 import { type AccountsContext, accountsRoute } from "./accounts/http.ts"
 import { consume, type LimitRule, type LimitWindow, prune } from "./accounts/limits.ts"
 import { type Auth, makeAuth, PLAN_HOSTS } from "./accounts/options.ts"
+import { makePusher, type Pusher, pushFromEnv } from "./accounts/pushers.ts"
 import { closed, health, opened, ROOM, received, type Side, sideOf } from "./endpoint.ts"
 import { CLOSE, type JoinRequest, type JoinStatus, PING, PONG, type RelaySocket, Room } from "./room.ts"
 import { WEB_HEADERS } from "@arco/core/remote/web-headers"
@@ -45,7 +46,19 @@ interface Env {
   BETTER_AUTH_URL?: string
   GITHUB_CLIENT_ID?: string
   GITHUB_CLIENT_SECRET?: string
+  /** notices to iPhones: the app publisher's APNs key (.p8 text), its id, the team's, and the app's bundle id. */
+  APNS_TEAM_ID?: string
+  APNS_KEY_ID?: string
+  APNS_KEY?: string
+  APNS_TOPIC?: string
+  /** notices to Android phones: the Firebase service account's JSON. */
+  FCM_SERVICE_ACCOUNT?: string
 }
+
+// the push services' tokens are kept for the isolate's life.
+let pusher: Pusher | undefined
+const pusherOf = (env: Env) =>
+  (pusher ??= makePusher(pushFromEnv(env as unknown as Record<string, string | undefined>)))
 
 // accounts, made once per isolate: on the first request, which says where the relay is reached.
 let auth: Auth | null | undefined
@@ -133,6 +146,7 @@ export default {
         address: (r) => r.headers.get("cf-connecting-ip") ?? "",
         limit: async (key, rule) => (limits ? limits.consume(key, rule) : { allowed: true, retryAfter: null }),
         planHosts: PLAN_HOSTS,
+        push: pusherOf(env),
       }
       return (await accountsRoute(req, a, ctx)) ?? new Response("not found\n", { status: 404 })
     }

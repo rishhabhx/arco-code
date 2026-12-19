@@ -201,8 +201,10 @@ one file (`options.ts`) for both relays, on D1 on Cloudflare and SQLite on Bun; 
 files in `services/relay/migrations` (`wrangler d1 migrations apply` there, `migrate.ts` on Bun), and
 `bun run --cwd services/relay migration <name>` writes the next one when the setup changes. An account never holds
 a way into a host: what reaches a host is still only a device's key, end to end. Deleting an account takes
-everything kept about it with it: its sessions, sign-ins and passkeys, the hosts it linked, and requests made for
-its email.
+everything kept about it with it: its sessions, sign-ins and passkeys, the hosts it linked, its phones, and requests
+made for its email. A host pushes to its account's phones by encrypting each notice for the phone's own key
+(`src/accounts/push.ts`, signed with the host's key); the relay hands the sealed notice to Apple's or Google's push
+service (`pushers.ts`) and never reads it.
 
 ### crates
 

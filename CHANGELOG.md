@@ -78,6 +78,9 @@ What changed in each release of arco, newest first. The format follows
     full) or turns them away in Settings → Devices, which also shows the account the machine is linked to and
     turns approval on or off. A machine reached only through the relay can be paired directly from Settings: it's
     reached at an address of its own, with the relay kept for when that doesn't answer.
+  - A relay with accounts takes phones' sign-ups for notices and passes machines' notices on to them through
+    Apple's and Google's push services, encrypted by the machine for each phone so neither the relay nor the push
+    service can read them (credentials in `services/relay/README.md`).
 - Each release comes with a Homebrew formula, a Scoop manifest, WinGet manifests and an AUR package
   (`arcocode-bin`), made from its archives and their checksums, so arco can be installed through those package
   managers once they're published.

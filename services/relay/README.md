@@ -67,5 +67,18 @@ before people add them.
 kept in `accounts.db.secret` unless `BETTER_AUTH_SECRET` is set. Rate limits count by the connection's address; behind
 a proxy, name the header it puts the client's address in with `--ip-header`.
 
+### Notices on phones
+
+A phone signed in to an account gets its machines' notices: the machine encrypts each one for that phone's own key
+(Web Push's encryption, RFC 8291), and the relay hands it to Apple's or Google's push service, which can't read it
+either; the phone shows a plain line ("An agent needs you") until the app opens it. Reaching phones takes the app's
+publisher's credentials, so a relay of your own pushes nothing unless you build the app yourself:
+
+- iPhones: an APNs key from developer.apple.com: `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_KEY` (the `.p8` file's text)
+  and `APNS_TOPIC` (the app's bundle id). On Cloudflare, `bunx wrangler@4.172.1 secret put` each.
+- Android: a Firebase service account's JSON key as `FCM_SERVICE_ACCOUNT`.
+
+Without them, phones can still sign up (the account's Mobile clients page lists them), and nothing is sent.
+
 When the accounts' setup (`src/accounts/options.ts`) changes, `bun run --cwd services/relay migration <name>` writes
 the next file in `migrations/`; a test checks the files make exactly the tables the setup needs.

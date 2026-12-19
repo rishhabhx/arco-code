@@ -7,6 +7,7 @@
 import { passkey } from "@better-auth/passkey"
 import { type BetterAuthOptions, type BetterAuthPlugin, betterAuth } from "better-auth"
 import { bearer, deviceAuthorization, oneTimeToken, testUtils } from "better-auth/plugins"
+import type { PushConfig } from "./pushers.ts"
 
 type RateLimitStorage = NonNullable<NonNullable<BetterAuthOptions["rateLimit"]>["customStorage"]>
 
@@ -60,6 +61,35 @@ const arcoTables = {
         decidedAt: { type: "date", required: false },
       },
     },
+    // a phone signed in to the account that gets its machines' notices (push.ts): where its push service reaches it,
+    // and its own key, which the notices are encrypted for. the relay never reads a notice.
+    pushDevice: {
+      fields: {
+        userId: {
+          type: "string",
+          required: true,
+          references: { model: "user", field: "id", onDelete: "cascade" },
+          index: true,
+        },
+        // ios or android
+        platform: { type: "string", required: true },
+        // where the platform's push service reaches this app on this phone
+        token: { type: "string", required: true, index: true },
+        // an iOS development build, reached through Apple's sandbox
+        sandbox: { type: "boolean", required: false },
+        // the phone's key and secret for notices (RFC 8291), base64url
+        p256dh: { type: "string", required: true },
+        auth: { type: "string", required: true },
+        label: { type: "string", required: true },
+        appVersion: { type: "string", required: false },
+        // the kinds of notice it wants, comma-separated (approval, input, failed, finished, …)
+        notify: { type: "string", required: true },
+        createdAt: { type: "date", required: true },
+        updatedAt: { type: "date", required: true },
+        lastSentAt: { type: "date", required: false },
+        lastError: { type: "string", required: false },
+      },
+    },
   },
 } satisfies BetterAuthPlugin
 
@@ -80,6 +110,8 @@ export interface AccountsConfig {
   planHosts?: Record<string, number> | null
   /** seconds between a CLI's asks while it waits for its code to be approved (5). */
   pollSeconds?: number
+  /** how notices reach phones (pushers.ts): the app publisher's credentials; none, and phones get nothing. */
+  push?: PushConfig | null
   /** tests sign people in without GitHub. */
   test?: boolean
 }
@@ -114,6 +146,7 @@ export function authOptions(database: BetterAuthOptions["database"], c: Accounts
             await db.deleteMany({ model: "host", where: [{ field: "userId", value: user.id }] })
             await db.deleteMany({ model: "hostRequest", where: [{ field: "userId", value: user.id }] })
             await db.deleteMany({ model: "hostRequest", where: [{ field: "email", value: user.email.toLowerCase() }] })
+            await db.deleteMany({ model: "pushDevice", where: [{ field: "userId", value: user.id }] })
           },
         },
       },
