@@ -56,12 +56,16 @@ accounts works as before.
    `bunx wrangler@4.172.1 secret put GITHUB_CLIENT_ID` and `... secret put GITHUB_CLIENT_SECRET`.
 5. Deploy (`bun run deploy:relay` at the root). `/health` then says `"accounts": true`.
 
+Signing in is rate limited by address and path, counted in a Durable Object so the limit holds across Cloudflare's
+many copies of the Worker. Better Auth's own telemetry is off.
+
 Passkeys belong to the relay's address: pick the address for good (your workers.dev one, or your own domain)
 before people add them.
 
 **On Bun:** `bun services/relay/src/bun.ts --accounts accounts.db [--public-url https://relay.example.com]`, with
 `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` set for GitHub sign-in. The tables are made at start; the secret is
-kept in `accounts.db.secret` unless `BETTER_AUTH_SECRET` is set.
+kept in `accounts.db.secret` unless `BETTER_AUTH_SECRET` is set. Rate limits count by the connection's address; behind
+a proxy, name the header it puts the client's address in with `--ip-header`.
 
 When the accounts' setup (`src/accounts/options.ts`) changes, `bun run --cwd services/relay migration <name>` writes
 the next file in `migrations/`; a test checks the files make exactly the tables the setup needs.

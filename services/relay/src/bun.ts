@@ -19,7 +19,12 @@ type Data = { room: string; side: Side }
 export interface BunAccounts extends Partial<AccountsConfig> {
   /** the database file; ":memory:" (the default) keeps nothing. */
   db?: string
+  /** behind a proxy: the header it puts the client's address in. otherwise the address is the connection's. */
+  ipHeader?: string
 }
+
+/** the client's address, as this relay saw it: whatever a client sends under this name is replaced. */
+const CLIENT_IP = "x-arco-client-ip"
 
 export function startRelay(
   opts: { port?: number; hostname?: string; web?: string | null; accounts?: BunAccounts | null } = {},
@@ -43,8 +48,13 @@ export function startRelay(
     async fetch(req, srv) {
       const url = new URL(req.url)
       if (url.pathname === "/health") return Response.json(health(Boolean(opts.web), Boolean(auth)))
-      if (url.pathname.startsWith("/api/"))
-        return auth ? ((await accountsRoute(req, auth)) ?? notFound()) : Response.json({ error: "no_accounts" }, { status: 404 })
+      if (url.pathname.startsWith("/api/")) {
+        if (!auth) return Response.json({ error: "no_accounts" }, { status: 404 })
+        const r = new Request(req)
+        const via = opts.accounts?.ipHeader
+        r.headers.set(CLIENT_IP, (via ? req.headers.get(via) : srv.requestIP(req)?.address) ?? "")
+        return (await accountsRoute(r, auth)) ?? notFound()
+      }
       const data = sideOf(url)
       if (!data) {
         // the web app, when this relay serves it: a phone opens a pairing link here.
@@ -80,6 +90,7 @@ export function startRelay(
       ...a,
       baseURL: a.baseURL ?? url,
       secret: a.secret ?? process.env.BETTER_AUTH_SECRET ?? secretFor(a.db),
+      ipHeaders: [CLIENT_IP],
     })
   }
   return {
@@ -114,7 +125,8 @@ if (import.meta.main) {
   // --web <dir>: the web app's build (apps/web/dist/arco-web, after bun run build:web) is served here too.
   const web = arg("--web")
   // --accounts <file>: people can sign in, their accounts kept in that SQLite file. --public-url: the address people
-  // reach this relay at, when it isn't the one it listens on. GitHub sign-in needs GITHUB_CLIENT_ID and _SECRET.
+  // reach this relay at, when it isn't the one it listens on. --ip-header: behind a proxy, the header with the
+  // client's address (for sign-in's rate limits). GitHub sign-in needs GITHUB_CLIENT_ID and _SECRET.
   const db = arg("--accounts")
   const github =
     process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET
@@ -124,7 +136,7 @@ if (import.meta.main) {
     port: arg("--port") ? Number(arg("--port")) : undefined,
     hostname: process.env.HOST,
     web,
-    accounts: db ? { db, github, baseURL: arg("--public-url") } : null,
+    accounts: db ? { db, github, baseURL: arg("--public-url"), ipHeader: arg("--ip-header") } : null,
   })
   console.log(`arco relay on ${r.url}`)
 }

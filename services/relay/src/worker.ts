@@ -7,6 +7,7 @@
  * deploy (on your own Cloudflare account): `bun run deploy:relay` at the root. local: `bun run --cwd services/relay dev`.
  */
 import { accountsRoute } from "./accounts/http.ts"
+import { consume, type LimitRule, type LimitWindow, prune } from "./accounts/limits.ts"
 import { type Auth, makeAuth } from "./accounts/options.ts"
 import { closed, health, opened, received, type Side, sideOf } from "./endpoint.ts"
 import { CLOSE, PING, PONG, type RelaySocket, Room } from "./room.ts"
@@ -33,6 +34,8 @@ interface DurableObjectNamespace {
 }
 interface Env {
   ROOMS: DurableObjectNamespace
+  /** sign-in's rate limits, one object per key (LimitsObject). */
+  LIMITS?: DurableObjectNamespace
   /** the web app's build (wrangler.toml [assets]), when this relay serves it. */
   ASSETS?: { fetch(req: Request): Promise<Response> }
   /** the accounts' database (D1). with BETTER_AUTH_SECRET set too, people can sign in. */
@@ -58,12 +61,30 @@ function accounts(env: Env, req: Request): Auth | null {
           ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }
           : null,
       ipHeaders: ["cf-connecting-ip"],
+      limits: env.LIMITS ? limitsIn(env.LIMITS) : undefined,
     })
   } catch (e) {
     console.error("accounts are off:", e)
     auth = null
   }
   return auth
+}
+
+/** rate limits counted in a Durable Object per key; if one can't be reached, the request isn't held up for it. */
+function limitsIn(ns: DurableObjectNamespace) {
+  return {
+    async consume(key: string, rule: LimitRule) {
+      try {
+        const r = await ns.get(ns.idFromName(key)).fetch(
+          new Request("https://limits/consume", { method: "POST", body: JSON.stringify({ key, rule }) }),
+        )
+        return (await r.json()) as { allowed: boolean; retryAfter: number | null }
+      } catch (e) {
+        console.error("rate limit store unreachable:", e)
+        return { allowed: true, retryAfter: null }
+      }
+    },
+  }
 }
 
 export default {
@@ -174,5 +195,16 @@ export class RoomObject {
 
   async webSocketError(ws: CfSocket) {
     await this.webSocketClose(ws, 1006, "")
+  }
+}
+
+/** one rate-limit key's count (accounts/limits.ts): a single object sees every request for it, in order. */
+export class LimitsObject {
+  private windows = new Map<string, LimitWindow>()
+
+  async fetch(req: Request): Promise<Response> {
+    const { key, rule } = (await req.json()) as { key: string; rule: LimitRule }
+    prune(this.windows, rule.window)
+    return Response.json(consume(this.windows, key, rule))
   }
 }

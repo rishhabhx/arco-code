@@ -8,6 +8,8 @@ import { passkey } from "@better-auth/passkey"
 import { type BetterAuthOptions, betterAuth } from "better-auth"
 import { bearer, deviceAuthorization, oneTimeToken, testUtils } from "better-auth/plugins"
 
+type RateLimitStorage = NonNullable<NonNullable<BetterAuthOptions["rateLimit"]>["customStorage"]>
+
 /** the client id arco's CLI asks for a device code with. */
 export const CLI_CLIENT = "arco-cli"
 
@@ -20,6 +22,10 @@ export interface AccountsConfig {
   trustedOrigins?: string[]
   /** headers that carry the client's address (behind Cloudflare: cf-connecting-ip). */
   ipHeaders?: string[]
+  /** where sign-in's rate limits are counted (on Cloudflare a Durable Object); in this process when not given. */
+  limits?: RateLimitStorage
+  /** requests per window, by address and path; Better Auth's (100 a minute, fewer for signing in) when not given. */
+  rateLimit?: { window: number; max: number }
   /** tests sign people in without GitHub. */
   test?: boolean
 }
@@ -44,8 +50,15 @@ export function authOptions(database: BetterAuthOptions["database"], c: Accounts
       useSecureCookies: c.baseURL.startsWith("https:"),
       ...(c.ipHeaders ? { ipAddress: { ipAddressHeaders: c.ipHeaders } } : {}),
     },
-    // on everywhere but tests, which sign in many times in a row.
-    rateLimit: { enabled: !c.test, window: 60, max: 100 },
+    // on everywhere but tests, which sign in many times in a row (unless a test sets its own limit).
+    rateLimit: {
+      enabled: !c.test || Boolean(c.rateLimit),
+      window: c.rateLimit?.window ?? 60,
+      max: c.rateLimit?.max ?? 100,
+      ...(c.limits ? { customStorage: c.limits } : {}),
+    },
+    // nothing about the relay or the people on it is sent anywhere.
+    telemetry: { enabled: false },
     plugins: [
       // a passkey is added once signed in (with GitHub), never as a way to make an account.
       passkey({ rpID: new URL(c.baseURL).hostname, rpName: "arco", origin: new URL(c.baseURL).origin }),

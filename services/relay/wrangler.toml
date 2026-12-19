@@ -5,13 +5,22 @@ compatibility_date = "2026-12-01"
 # accounts (Better Auth) use node:crypto and AsyncLocalStorage.
 compatibility_flags = ["nodejs_compat"]
 
+# a room per host; and sign-in's rate limits, counted in one object per key so every isolate meets the same count.
 [[durable_objects.bindings]]
 name = "ROOMS"
 class_name = "RoomObject"
 
+[[durable_objects.bindings]]
+name = "LIMITS"
+class_name = "LimitsObject"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RoomObject"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["LimitsObject"]
 
 # the web app, served here too so a pairing link opens on the relay (build it first: bun run build:web). the
 # worker runs first for every request: it routes the relay's own paths and adds the app's headers.
@@ -20,3 +29,8 @@ directory = "../../apps/web/dist/arco-web"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = true
+
+# accounts run as in production: a missing secret stops them rather than being made up, and their tables aren't
+# re-checked on every start.
+[vars]
+NODE_ENV = "production"
