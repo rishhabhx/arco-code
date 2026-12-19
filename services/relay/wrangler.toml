@@ -1,7 +1,9 @@
-# arco's relay on Cloudflare (src/worker.ts). deploy on your own account: bunx wrangler deploy
+# arco's relay on Cloudflare (src/worker.ts). deploy on your own account: bun run deploy:relay (at the root)
 name = "arco-relay"
 main = "src/worker.ts"
 compatibility_date = "2026-12-01"
+# accounts (Better Auth) use node:crypto and AsyncLocalStorage.
+compatibility_flags = ["nodejs_compat"]
 
 [[durable_objects.bindings]]
 name = "ROOMS"

@@ -3,14 +3,27 @@
  * (`bun services/relay/src/bun.ts --port 8787 [--web apps/web/dist/arco-web]`); arco's hosted relay runs the same rooms on Cloudflare (worker.ts).
  * the paths are relay-wire.ts's (in core); what each connection does is endpoint.ts's.
  */
+import { Database } from "bun:sqlite"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import type { Server } from "bun"
+import { accountsRoute } from "./accounts/http.ts"
+import { migrate } from "./accounts/migrate.ts"
+import { type AccountsConfig, type Auth, makeAuth } from "./accounts/options.ts"
 import { closed, health, opened, received, type Side, sideOf } from "./endpoint.ts"
 import { LIMITS, Room } from "./room.ts"
 import { webAppResponse } from "@arco/core/remote/webapp"
 
 type Data = { room: string; side: Side }
 
-export function startRelay(opts: { port?: number; hostname?: string; web?: string | null } = {}) {
+/** accounts on a Bun relay: kept in an SQLite file (or in memory), the rest as on Cloudflare. */
+export interface BunAccounts extends Partial<AccountsConfig> {
+  /** the database file; ":memory:" (the default) keeps nothing. */
+  db?: string
+}
+
+export function startRelay(
+  opts: { port?: number; hostname?: string; web?: string | null; accounts?: BunAccounts | null } = {},
+) {
   const rooms = new Map<string, Room>()
   const roomOf = (name: string) => {
     let r = rooms.get(name)
@@ -23,17 +36,20 @@ export function startRelay(opts: { port?: number; hostname?: string; web?: strin
     if (r && !r.online && r.streamCount === 0) rooms.delete(name)
   }
 
+  let auth: Auth | null = null
   const server: Server<Data> = Bun.serve<Data>({
     port: opts.port ?? 8787,
     hostname: opts.hostname ?? "127.0.0.1",
-    fetch(req, srv) {
+    async fetch(req, srv) {
       const url = new URL(req.url)
-      if (url.pathname === "/health") return Response.json(health(Boolean(opts.web)))
+      if (url.pathname === "/health") return Response.json(health(Boolean(opts.web), Boolean(auth)))
+      if (url.pathname.startsWith("/api/"))
+        return auth ? ((await accountsRoute(req, auth)) ?? notFound()) : Response.json({ error: "no_accounts" }, { status: 404 })
       const data = sideOf(url)
       if (!data) {
         // the web app, when this relay serves it: a phone opens a pairing link here.
         const page = opts.web && req.method === "GET" ? webAppResponse(url.pathname, opts.web) : null
-        return page ?? new Response("not found\n", { status: 404 })
+        return page ?? notFound()
       }
       return srv.upgrade(req, { data }) ? undefined : new Response("a WebSocket is expected here\n", { status: 426 })
     },
@@ -54,11 +70,40 @@ export function startRelay(opts: { port?: number; hostname?: string; web?: strin
       },
     },
   })
-  return {
-    url: `http://${server.hostname}:${server.port}`,
-    rooms,
-    stop: () => server.stop(true),
+  const url = `http://${server.hostname}:${server.port}`
+  let db: Database | null = null
+  if (opts.accounts) {
+    const a = opts.accounts
+    db = new Database(a.db ?? ":memory:")
+    migrate(db)
+    auth = makeAuth(db, {
+      ...a,
+      baseURL: a.baseURL ?? url,
+      secret: a.secret ?? process.env.BETTER_AUTH_SECRET ?? secretFor(a.db),
+    })
   }
+  return {
+    url,
+    rooms,
+    auth,
+    stop: () => {
+      server.stop(true)
+      db?.close()
+    },
+  }
+}
+
+const notFound = () => new Response("not found\n", { status: 404 })
+
+/** a relay that wasn't given a secret makes one, kept beside its database so sign-ins outlive a restart. */
+function secretFor(db: string | undefined): string {
+  const fresh = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")
+  if (!db || db === ":memory:") return fresh()
+  const file = `${db}.secret`
+  if (existsSync(file)) return readFileSync(file, "utf8").trim()
+  const s = fresh()
+  writeFileSync(file, s, { mode: 0o600 })
+  return s
 }
 
 if (import.meta.main) {
@@ -68,6 +113,18 @@ if (import.meta.main) {
   }
   // --web <dir>: the web app's build (apps/web/dist/arco-web, after bun run build:web) is served here too.
   const web = arg("--web")
-  const r = startRelay({ port: arg("--port") ? Number(arg("--port")) : undefined, hostname: process.env.HOST, web })
+  // --accounts <file>: people can sign in, their accounts kept in that SQLite file. --public-url: the address people
+  // reach this relay at, when it isn't the one it listens on. GitHub sign-in needs GITHUB_CLIENT_ID and _SECRET.
+  const db = arg("--accounts")
+  const github =
+    process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET
+      ? { clientId: process.env.GITHUB_CLIENT_ID, clientSecret: process.env.GITHUB_CLIENT_SECRET }
+      : null
+  const r = startRelay({
+    port: arg("--port") ? Number(arg("--port")) : undefined,
+    hostname: process.env.HOST,
+    web,
+    accounts: db ? { db, github, baseURL: arg("--public-url") } : null,
+  })
   console.log(`arco relay on ${r.url}`)
 }

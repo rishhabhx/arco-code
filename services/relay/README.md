@@ -37,3 +37,31 @@ The free plan has daily limits that reset at midnight UTC: 100,000 requests to t
 requests. WebSocket messages into a Durable Object count as one request per 20 messages, and messages it sends count
 for nothing. When a limit runs out, new connections fail until the reset. It never bills you. For more, Workers Paid
 costs $5 a month. To try the Worker locally without an account, run `bun run --cwd services/relay dev`.
+
+## Accounts (optional)
+
+With accounts on, people sign in on the relay with GitHub (it sees only their name and email, never their code) or a
+passkey, and arco's CLI signs in with a code they approve in the browser. There are no passwords. A relay without
+accounts works as before.
+
+**On Cloudflare**, once, from `services/relay`:
+
+1. Make the database, then paste the `[[d1_databases]]` block it prints into `wrangler.toml` (keep `binding = "DB"`):
+   `bunx wrangler@4.172.1 d1 create arco-accounts`. D1's free plan allows 5 million rows read and 100,000 written a
+   day.
+2. Make its tables: `bun run migrate:remote` (again after each update that adds a file to `migrations/`).
+3. Give it a secret that signs sign-ins, any long random string: `bunx wrangler@4.172.1 secret put BETTER_AUTH_SECRET`.
+4. For GitHub sign-in, register an OAuth App at github.com/settings/developers with the callback
+   `https://<your relay>/api/auth/callback/github`, then
+   `bunx wrangler@4.172.1 secret put GITHUB_CLIENT_ID` and `... secret put GITHUB_CLIENT_SECRET`.
+5. Deploy (`bun run deploy:relay` at the root). `/health` then says `"accounts": true`.
+
+Passkeys belong to the relay's address: pick the address for good (your workers.dev one, or your own domain)
+before people add them.
+
+**On Bun:** `bun services/relay/src/bun.ts --accounts accounts.db [--public-url https://relay.example.com]`, with
+`GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` set for GitHub sign-in. The tables are made at start; the secret is
+kept in `accounts.db.secret` unless `BETTER_AUTH_SECRET` is set.
+
+When the accounts' setup (`src/accounts/options.ts`) changes, `bun run --cwd services/relay migration <name>` writes
+the next file in `migrations/`; a test checks the files make exactly the tables the setup needs.

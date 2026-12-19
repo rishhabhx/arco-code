@@ -1,10 +1,13 @@
 /**
  * the relay on Cloudflare: a Worker in front, a Durable Object per room (one per host, named by its key's
  * thumbprint), so a host and the devices that come for it always meet in the same place. each object runs the
- * same room and endpoint code as the Bun relay; nothing is stored, and a room that empties is let go.
+ * same room and endpoint code as the Bun relay; a room stores nothing, and one that empties is let go. with a D1
+ * database (DB) and a secret, people can sign in too (src/accounts).
  *
- * deploy (on your own Cloudflare account): `bunx wrangler deploy` in services/relay. local: `bunx wrangler dev`.
+ * deploy (on your own Cloudflare account): `bun run deploy:relay` at the root. local: `bun run --cwd services/relay dev`.
  */
+import { accountsRoute } from "./accounts/http.ts"
+import { type Auth, makeAuth } from "./accounts/options.ts"
 import { closed, health, opened, received, type Side, sideOf } from "./endpoint.ts"
 import { CLOSE, PING, PONG, type RelaySocket, Room } from "./room.ts"
 import { WEB_HEADERS } from "@arco/core/remote/web-headers"
@@ -32,12 +35,46 @@ interface Env {
   ROOMS: DurableObjectNamespace
   /** the web app's build (wrangler.toml [assets]), when this relay serves it. */
   ASSETS?: { fetch(req: Request): Promise<Response> }
+  /** the accounts' database (D1). with BETTER_AUTH_SECRET set too, people can sign in. */
+  DB?: unknown
+  BETTER_AUTH_SECRET?: string
+  /** where people reach the relay; by default the address a request came to. */
+  BETTER_AUTH_URL?: string
+  GITHUB_CLIENT_ID?: string
+  GITHUB_CLIENT_SECRET?: string
+}
+
+// accounts, made once per isolate: on the first request, which says where the relay is reached.
+let auth: Auth | null | undefined
+function accounts(env: Env, req: Request): Auth | null {
+  if (auth !== undefined) return auth
+  if (!env.DB || !env.BETTER_AUTH_SECRET) return (auth = null)
+  try {
+    auth = makeAuth(env.DB as never, {
+      baseURL: env.BETTER_AUTH_URL || new URL(req.url).origin,
+      secret: env.BETTER_AUTH_SECRET,
+      github:
+        env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+          ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }
+          : null,
+      ipHeaders: ["cf-connecting-ip"],
+    })
+  } catch (e) {
+    console.error("accounts are off:", e)
+    auth = null
+  }
+  return auth
 }
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url)
-    if (url.pathname === "/health") return Response.json(health(Boolean(env.ASSETS)))
+    if (url.pathname === "/health") return Response.json(health(Boolean(env.ASSETS), Boolean(accounts(env, req))))
+    if (url.pathname.startsWith("/api/")) {
+      const a = accounts(env, req)
+      if (!a) return Response.json({ error: "no_accounts" }, { status: 404 })
+      return (await accountsRoute(req, a)) ?? new Response("not found\n", { status: 404 })
+    }
     const at = sideOf(url)
     if (!at) {
       if (!env.ASSETS || req.method !== "GET") return new Response("not found\n", { status: 404 })

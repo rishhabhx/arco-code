@@ -7,9 +7,13 @@
     "start": "bun src/bun.ts",
     "dev": "bunx wrangler@4.172.1 dev",
     "login": "bunx wrangler@4.172.1 login",
-    "deploy": "bunx wrangler@4.172.1 deploy"
+    "deploy": "bunx wrangler@4.172.1 deploy",
+    "migration": "bun scripts/migration.ts",
+    "migrate:remote": "bunx wrangler@4.172.1 d1 migrations apply DB --remote"
   },
   "dependencies": {
-    "@arco/core": "workspace:*"
+    "@arco/core": "workspace:*",
+    "@better-auth/passkey": "^1.7.31",
+    "better-auth": "^1.7.31"
   }
 }

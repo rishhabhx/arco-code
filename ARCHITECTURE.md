@@ -183,9 +183,16 @@ screen's state and doing one thing. The home tabs and the dashboard share code o
 The relay hosts reach devices through when the devices can't reach them (`arco serve --relay`). A host keeps a
 connection in the room named by its identity key's thumbprint, proving it holds that key; each device that comes
 for it gets a stream the host joins, and the relay forwards their messages as they are. They're end to end
-encrypted (`core/src/remote/e2e.ts`), so the relay sees who connects and how much, never what. Nothing is stored.
+encrypted (`core/src/remote/e2e.ts`), so the relay sees who connects and how much, never what. Rooms store nothing.
 `room.ts` is one room and `endpoint.ts` what each connection does to it; `bun.ts` runs them in one process (tests,
 self-hosting), `worker.ts` on Cloudflare, a Durable Object per room (`wrangler.toml`).
+
+A relay can also keep accounts (`src/accounts`, Better Auth): people sign in with GitHub (identity and email only)
+or a passkey, never a password, and arco's CLI signs in with a code approved in a browser. The accounts' setup is
+one file (`options.ts`) for both relays, on D1 on Cloudflare and SQLite on Bun; their tables are made only by the SQL
+files in `services/relay/migrations` (`wrangler d1 migrations apply` there, `migrate.ts` on Bun), and
+`bun run --cwd services/relay migration <name>` writes the next one when the setup changes. An account never holds
+a way into a host: what reaches a host is still only a device's key, end to end.
 
 ### crates
 

@@ -1,0 +1,70 @@
+/**
+ * accounts on the relay: one Better Auth setup for both relays, on Cloudflare D1 (worker.ts) and on bun:sqlite
+ * (bun.ts). people sign in with GitHub (identity and email only: the account never reaches code) or a passkey; arco
+ * on a machine without a browser signs in with a code approved in one (the device authorization grant). every
+ * account has a plan; everyone is on the free one for now.
+ */
+import { passkey } from "@better-auth/passkey"
+import { type BetterAuthOptions, betterAuth } from "better-auth"
+import { bearer, deviceAuthorization, oneTimeToken, testUtils } from "better-auth/plugins"
+
+/** the client id arco's CLI asks for a device code with. */
+export const CLI_CLIENT = "arco-cli"
+
+export interface AccountsConfig {
+  /** where the relay is reached: links, cookies and passkeys are made for it. */
+  baseURL: string
+  secret: string
+  github?: { clientId: string; clientSecret: string } | null
+  /** other origins whose pages may use the account (a web app served by a host). */
+  trustedOrigins?: string[]
+  /** headers that carry the client's address (behind Cloudflare: cf-connecting-ip). */
+  ipHeaders?: string[]
+  /** tests sign people in without GitHub. */
+  test?: boolean
+}
+
+export function authOptions(database: BetterAuthOptions["database"], c: AccountsConfig) {
+  return {
+    appName: "arco",
+    database,
+    baseURL: c.baseURL,
+    secret: c.secret,
+    trustedOrigins: c.trustedOrigins ?? [],
+    socialProviders: c.github ? { github: c.github } : {},
+    user: {
+      additionalFields: {
+        // only the relay sets it: not at sign-up, not from a profile, not by the person.
+        plan: { type: "string", required: false, defaultValue: "free", input: false },
+      },
+    },
+    advanced: {
+      // over https the session cookie is Secure (and httpOnly, as always): no page script and no plain connection
+      // gets it.
+      useSecureCookies: c.baseURL.startsWith("https:"),
+      ...(c.ipHeaders ? { ipAddress: { ipAddressHeaders: c.ipHeaders } } : {}),
+    },
+    // on everywhere but tests, which sign in many times in a row.
+    rateLimit: { enabled: !c.test, window: 60, max: 100 },
+    plugins: [
+      // a passkey is added once signed in (with GitHub), never as a way to make an account.
+      passkey({ rpID: new URL(c.baseURL).hostname, rpName: "arco", origin: new URL(c.baseURL).origin }),
+      // only arco's CLI asks for a code, and a code that isn't approved within ten minutes is gone.
+      deviceAuthorization({
+        verificationUri: "/device",
+        validateClient: (id) => id === CLI_CLIENT,
+        expiresIn: "10m",
+        interval: "5s",
+      }),
+      bearer(),
+      oneTimeToken(),
+      ...(c.test ? [testUtils()] : []),
+    ],
+  } satisfies BetterAuthOptions
+}
+
+export function makeAuth(database: BetterAuthOptions["database"], c: AccountsConfig) {
+  return betterAuth(authOptions(database, c))
+}
+
+export type Auth = ReturnType<typeof makeAuth>
