@@ -3,6 +3,7 @@
  * show the first few until asked; done threads can be hidden.
  */
 import type { ConnectionState } from "@arco/client"
+import { SidebarAvatar, SidebarSignIn } from "../account/SidebarAccount.tsx"
 import {
   ChevronRight,
   Eye,
@@ -265,6 +266,7 @@ export function Sidebar({ route, onClose }: { route: Route; onClose?: () => void
         )}
       </nav>
       <SelectionBar />
+      <SidebarSignIn />
       <div className="safe-bottom flex shrink-0 items-center gap-1 border-t px-2 py-2">
         <button
           type="button"
@@ -278,6 +280,7 @@ export function Sidebar({ route, onClose }: { route: Route; onClose?: () => void
           Settings
         </button>
         {hosts.length === 1 && <HostStatus />}
+        <SidebarAvatar />
       </div>
     </aside>
   )

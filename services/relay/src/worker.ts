@@ -118,7 +118,12 @@ const roomsOf = (env: Env): Pick<AccountsContext, "online" | "join" | "joinStatu
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url)
-    if (url.pathname === "/health") return Response.json(health(Boolean(env.ASSETS), Boolean(accounts(env, req))))
+    if (url.pathname === "/health") {
+      const github = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET)
+      return Response.json(
+        health(Boolean(env.ASSETS), Boolean(accounts(env, req)), [...(github ? ["github"] : []), "passkey"]),
+      )
+    }
     if (url.pathname.startsWith("/api/")) {
       const a = accounts(env, req)
       if (!a) return Response.json({ error: "no_accounts" }, { status: 404 })

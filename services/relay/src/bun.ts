@@ -60,7 +60,10 @@ export function startRelay(
     hostname: opts.hostname ?? "127.0.0.1",
     async fetch(req, srv) {
       const url = new URL(req.url)
-      if (url.pathname === "/health") return Response.json(health(Boolean(opts.web), Boolean(auth)))
+      if (url.pathname === "/health")
+        return Response.json(
+          health(Boolean(opts.web), Boolean(auth), [...(opts.accounts?.github ? ["github"] : []), "passkey"]),
+        )
       if (url.pathname.startsWith("/api/")) {
         if (!auth) return Response.json({ error: "no_accounts" }, { status: 404 })
         const r = new Request(req)

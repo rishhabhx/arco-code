@@ -14,9 +14,15 @@ export const ROOM = /^[A-Za-z0-9_-]{43}$/
 
 /**
  * who this relay is. web: it serves arco's web app too, so a pairing link can open on it. accounts: people can sign
- * in on it (src/accounts).
+ * in on it (src/accounts), the ways in signIn ("github", "passkey").
  */
-export const health = (web = false, accounts = false) => ({ app: "arco-relay", version: RELAY_VERSION, web, accounts })
+export const health = (web = false, accounts = false, signIn: string[] = []) => ({
+  app: "arco-relay",
+  version: RELAY_VERSION,
+  web,
+  accounts,
+  signIn: accounts ? signIn : [],
+})
 
 /** the side a request's path asks to be, and the room it's for; null when it isn't one. */
 export function sideOf(url: URL): { room: string; side: Side } | null {

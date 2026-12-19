@@ -36,8 +36,9 @@ const post = (path: string, body: unknown, headers?: Headers) => {
 }
 
 test("a relay with accounts says so; one without turns account paths away", async () => {
-  expect(await (await fetch(`${relay.url}/health`)).json()).toMatchObject({ accounts: true })
-  expect(await (await fetch(`${plain.url}/health`)).json()).toMatchObject({ accounts: false })
+  // no GitHub app set up here: a passkey is the only way in it names.
+  expect(await (await fetch(`${relay.url}/health`)).json()).toMatchObject({ accounts: true, signIn: ["passkey"] })
+  expect(await (await fetch(`${plain.url}/health`)).json()).toMatchObject({ accounts: false, signIn: [] })
   const r = await fetch(`${plain.url}/api/account`)
   expect(r.status).toBe(404)
   expect(await r.json()).toEqual({ error: "no_accounts" })

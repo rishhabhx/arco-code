@@ -1,10 +1,13 @@
 /** the app's shell: sidebar beside the current page (a drawer on a phone), and the hosts that hold every dialog. */
 import { useCallback, useEffect, useState } from "react"
+import { SignInDialog } from "./components/account/SignIn.tsx"
 import { CommandPalette } from "./components/palette/CommandPalette.tsx"
 import { Sidebar } from "./components/sidebar/Sidebar.tsx"
 import { ThreadView } from "./components/thread/ThreadView.tsx"
+import { useAccountsHere } from "./lib/account.ts"
 import { startNotifications } from "./lib/notify.ts"
 import { navigate, useRoute } from "./router.ts"
+import { HostedEmpty } from "./screens/HostedEmpty.tsx"
 import { AddHost, PairFromLink } from "./screens/Pair.tsx"
 import { NewThread } from "./screens/NewThread.tsx"
 import { Activity } from "./screens/Activity.tsx"
@@ -62,15 +65,20 @@ export function App() {
   const done = useCallback(() => setPairing(null), [])
   const openMenu = useCallback(() => setDrawer(true), [])
 
+  const accountsHere = useAccountsHere()
   if (!loaded) return null
   if (pairing) return <PairFromLink link={pairing} done={done} />
-  if (hosts.length === 0 && route.name !== "settings")
+  // no computer yet: on a relay with accounts, sign in and connect one; anywhere, a pairing link.
+  if (hosts.length === 0 && route.name !== "settings") {
+    if (accountsHere === undefined) return null
     return (
       <TooltipProvider>
-        <AddHost first />
+        {accountsHere && route.name !== "add" ? <HostedEmpty /> : <AddHost first />}
+        <SignInDialog />
         <Toaster />
       </TooltipProvider>
     )
+  }
 
   let page: React.ReactNode
   switch (route.name) {
@@ -127,6 +135,7 @@ export function App() {
         <main className="flex min-w-0 flex-1">{page}</main>
       </div>
       <CommandPalette />
+      <SignInDialog />
       <ConfirmHost />
       <PromptHost />
       <Toaster />

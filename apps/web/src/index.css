@@ -111,6 +111,15 @@
   }
 }
 
+/* a card that lets a little of the page through: sign-in and the account. */
+.dialog-glass {
+  background: color-mix(in oklab, var(--popover) 92%, transparent);
+  backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow:
+    0 24px 64px -16px rgb(0 0 0 / 0.35),
+    0 0 0 1px color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
 .safe-top {
   padding-top: env(safe-area-inset-top);
 }
