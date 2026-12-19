@@ -7,6 +7,7 @@ import type { SessionInfo } from "@arco/core/types"
 import { Connection, type ConnectionOptions } from "./connection.ts"
 import { Observable } from "./observable.ts"
 import { ensureKey, pair } from "./pairing.ts"
+import { joinAccountHost, type RelayAccount } from "./account.ts"
 import type { ClientStorage, DeviceKey, HostRecord } from "./storage.ts"
 import { type ProjectsState, projectsStore, sessionsStore, type SessionsState } from "./stores.ts"
 
@@ -46,6 +47,25 @@ export class Catalog {
       platform: this.opts.platform,
       WebSocket: this.opts.WebSocket,
       ...opts,
+    })
+    this.key = await ensureKey(this.storage)
+    this.remove(host.hostId)
+    return this.add(host)
+  }
+
+  /**
+   * join one of an account's hosts (a person approves this device on it), and connect to it. onWaiting gets this
+   * device's key's thumbprint, which the host shows beside the request.
+   */
+  async join(
+    account: RelayAccount,
+    hostId: string,
+    o: { onWaiting?: (thumbprint: string) => void; signal?: AbortSignal; pollMs?: number } = {},
+  ): Promise<HostView> {
+    const host = await joinAccountHost(account, this.storage, hostId, {
+      label: this.opts.label,
+      platform: this.opts.platform,
+      ...o,
     })
     this.key = await ensureKey(this.storage)
     this.remove(host.hostId)

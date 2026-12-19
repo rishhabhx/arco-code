@@ -1,4 +1,12 @@
 /** arco's client runtime, for any app that isn't the terminal: browsers, React Native, tests. no UI framework. */
+export {
+  AccountError,
+  type AccountHost,
+  type AccountUser,
+  type HostRequestView,
+  joinAccountHost,
+  RelayAccount,
+} from "./account.ts"
 export { Catalog, type CatalogSession, type HostView } from "./catalog.ts"
 export { Connection, RequestError, type Attachment, type ConnectionState, type Phase } from "./connection.ts"
 export { Observable } from "./observable.ts"

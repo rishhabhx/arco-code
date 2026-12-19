@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, realpathSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { startRelay } from "../../../services/relay/src/bun.ts"
-import { Connection } from "../../client/src/index.ts"
+import { Catalog, Connection, memoryStorage, RelayAccount } from "../../client/src/index.ts"
 import { exportPublic, newKeyPair, thumbprint } from "../../core/src/remote/keys.ts"
 import { removeWhenFree } from "../../core/test/support/cleanup.ts"
 import { cli, isolatedEnv, MAIN } from "./harness.ts"
@@ -221,6 +221,37 @@ test("a device signed in to the account joins the host once a person approves it
   expect(await arco("devices", "requests")).toEqual([])
   await arco("connect", "off")
 }, 90_000)
+
+test("an app joins an account's host through the client: approved on the host, it connects through the relay", async () => {
+  const { hostId } = await arco("serve")
+  const { token } = await connectAs("dee@connect.dev", "dee-desk")
+  const account = new RelayAccount(relay.url, { token })
+  expect((await account.me())?.user).toMatchObject({ email: "dee@connect.dev", plan: "free" })
+  await until(async () => (await account.hosts()).hosts[0]?.online === true)
+  const catalog = new Catalog(memoryStorage(), { label: "dee-phone", platform: "web" })
+  await catalog.open()
+  try {
+    let shown = ""
+    const joining = catalog.join(account, hostId, { onWaiting: (t) => (shown = t), pollMs: 200 })
+    const [w] = await until(async () => {
+      const r = await arco("devices", "requests")
+      return r.length && r
+    })
+    expect(w).toMatchObject({ label: "dee-phone", platform: "web" })
+    expect(w.thumbprint).toBe(shown)
+    await arco("devices", "approve", w.id)
+    const view = await joining
+    expect(view.host).toMatchObject({ hostId, label: "dee-desk", url: relay.url, relay: relay.url })
+    await until(async () => view.conn.phase === "live", 15_000)
+    expect(view.conn.state.get().route).toBe("relay")
+    expect((await view.conn.request("daemon.info")).pid).toBeGreaterThan(0)
+  } finally {
+    catalog.close()
+  }
+  // signed out, there's no account.
+  expect(await new RelayAccount(relay.url).me()).toBeNull()
+  await arco("connect", "off")
+}, 60_000)
 
 /** arco connect --for, waiting: what it printed so far, and how it ends. */
 function askFor(email: string, label: string) {
