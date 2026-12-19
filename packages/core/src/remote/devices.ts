@@ -162,26 +162,60 @@ export class Devices {
       const existing = this.db.query("SELECT id FROM devices WHERE thumbprint = ? AND revoked_at IS NULL").get(thumb)
       if (existing) return "key_in_use" as const
       this.db.query("UPDATE pairings SET used_at = ? WHERE hash = ?").run(now, hash)
-      const id = `d_${randomId(9)}`
       // the label given at pairing (on the host) wins over what the device calls itself.
       const label = p.label ?? cleanLabel(opts.label, "device")
-      this.db
-        .query(
-          "INSERT INTO devices (id, label, scopes, public_key, thumbprint, platform, paired_via, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .run(
-          id,
-          label,
-          p.scopes,
-          JSON.stringify({ kty: "EC", crv: "P-256", x: publicKey.x, y: publicKey.y }),
-          thumb,
-          typeof opts.platform === "string" ? opts.platform.slice(0, 40) : null,
-          opts.via,
-          now,
-        )
-      return id
+      return this.insert(publicKey, thumb, label, p.scopes, opts.platform, opts.via)
     })()
     if (out === null || out === "key_in_use") return out
     return this.get(out)
+  }
+
+  /**
+   * a device a person approved joining through this host's account (arco connect): its key becomes a device with
+   * these scopes, or, already one, stays the device it is.
+   */
+  async addJoined(publicKey: PublicJwk, opts: { label: string; platform: string | null; scopes: Scope[] }) {
+    const thumb = await thumbprint(publicKey)
+    const id = this.db.transaction(() => {
+      const existing = this.db
+        .query("SELECT id FROM devices WHERE thumbprint = ? AND revoked_at IS NULL")
+        .get(thumb) as { id: string } | null
+      if (existing) return existing.id
+      const label = cleanLabel(opts.label, "device")
+      return this.insert(publicKey, thumb, label, JSON.stringify(opts.scopes), opts.platform, "account")
+    })()
+    return this.get(id)!
+  }
+
+  /** the active device with this key, if there is one. */
+  byThumbprint(thumb: string): DeviceInfo | null {
+    const r = this.db.query("SELECT id FROM devices WHERE thumbprint = ? AND revoked_at IS NULL").get(thumb) as {
+      id: string
+    } | null
+    return r ? this.get(r.id) : null
+  }
+
+  /** a key that was a device here and was revoked: it stays out (a device comes back with a new key). */
+  revokedKey(thumb: string): boolean {
+    return Boolean(this.db.query("SELECT 1 FROM devices WHERE thumbprint = ? AND revoked_at IS NOT NULL").get(thumb))
+  }
+
+  private insert(key: PublicJwk, thumb: string, label: string, scopes: string, platform: unknown, via: string) {
+    const id = `d_${randomId(9)}`
+    this.db
+      .query(
+        "INSERT INTO devices (id, label, scopes, public_key, thumbprint, platform, paired_via, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(
+        id,
+        label,
+        scopes,
+        JSON.stringify({ kty: "EC", crv: "P-256", x: key.x, y: key.y }),
+        thumb,
+        typeof platform === "string" ? platform.slice(0, 40) : null,
+        via,
+        Date.now(),
+      )
+    return id
   }
 }

@@ -38,7 +38,7 @@ import type { ProbeState } from "./daemon/probes.ts"
 import { skillsHandlers } from "./daemon/handlers/skills.ts"
 import { agentHandlers } from "./daemon/handlers/agent.ts"
 import { chatHandlers } from "./daemon/handlers/chat.ts"
-import { connectHandlers } from "./daemon/handlers/connect.ts"
+import { connectHandlers, type PendingJoin } from "./daemon/handlers/connect.ts"
 import { remoteHandlers, startListening } from "./daemon/handlers/remote.ts"
 import { Devices } from "./remote/devices.ts"
 import type { RelayLink } from "./remote/relay.ts"
@@ -99,6 +99,8 @@ export class Daemon {
   remoteError: string | null = null
   /** the relay this host is reached through, when one is set (remote.relay). */
   relay: RelayLink | null = null
+  /** devices asking to join through this host's account, waiting for a person to approve them (arco devices requests). */
+  joins = new Map<string, PendingJoin>()
   pipelines: PipelineEngine = new PipelineEngine({
     startTask: (run, step, agent, prompt) =>
       createSession(this, {

@@ -61,7 +61,9 @@ What changed in each release of arco, newest first. The format follows
     one; no cap on a relay of your own), and a host leaves by the account or by its own signature. `arco connect
     --relay <address>` links this machine to your account there: it opens the relay's page to approve a code, links
     the machine with its own key and keeps no sign-in afterwards; `arco connect off` leaves, `arco connect status`
-    says where it's linked.
+    says where it's linked. A device signed in to the account can ask to join one of its machines through the relay:
+    the machine shows a notice and waits for you to approve it (`arco devices requests`, `approve`, `deny`; or
+    `arco devices approval off` to let the account's devices in at once), then the device reaches it end to end.
 - Each release comes with a Homebrew formula, a Scoop manifest, WinGet manifests and an AUR package
   (`arcocode-bin`), made from its archives and their checksums, so arco can be installed through those package
   managers once they're published.

@@ -128,7 +128,10 @@ Everything arco can do. The CLI and the dashboard stay thin.
   starts as the device's, and the relay forwards sealed bytes it can't read (`relay-wire.ts` is what both agree on).
   `account.ts` links the host to an account on a relay (`arco connect`, `daemon/handlers/connect.ts`): the CLI signs
   in with a code approved in the browser, the daemon links the host by signing with its identity key, then signs
-  that sign-in out. The host keeps which account it's on, never a credential for it.
+  that sign-in out. The host keeps which account it's on, never a credential for it. A device signed in to the
+  account asks to join through the relay; the host takes requests only for its own account, a person approves each
+  here (`arco devices requests`; `remote.approveDevices`, on by default), and the device's key becomes a paired
+  device (`paired_via` "account"), reached end to end like any other.
   A device can pair through it too: it signs the handshake with the key it pairs, checks the host's key against the
   thumbprint in the pairing link, and sends the secret sealed (`server.ts` `redeemPairing` answers both ways).
 

@@ -25,12 +25,30 @@ export interface RelayHost {
     publicKey: PublicJwk,
     o: { label?: unknown; platform?: unknown },
   ): Promise<Record<string, unknown>>
+  /**
+   * a device signed in to this host's account on the relay asks to join it (services/relay/src/accounts): answer
+   * once decided, now or after a person approves it.
+   */
+  join?(m: RelayJoin, answer: (a: JoinAnswer) => void): void
   /** a device signed in through the relay: its connection. */
   connect(socket: ConnSocket, deviceId: string): Conn
   onBytes(conn: Conn, bytes: Uint8Array): void
   onClose(conn: Conn): void
   log(...msg: unknown[]): void
 }
+
+/** a join request as the relay hands it over: who asks (as the relay signed them in), for which device. */
+export interface RelayJoin {
+  id: string
+  userId: string
+  email: string
+  name: string
+  deviceKey: unknown
+  label: string
+  platform: string | null
+}
+
+export type JoinAnswer = { ok: true; deviceId: string; scopes: string[] } | { ok: false; reason: string }
 
 export interface RelayState {
   url: string
@@ -148,6 +166,28 @@ export class RelayLink {
         this.startPinging(ws)
         this.checkWeb()
       } else if (m.t === "open" && typeof m.stream === "string") this.stream(base, room, m.stream)
+      else if (m.t === "join" && typeof m.id === "string" && typeof m.userId === "string" && this.host.join) {
+        const id = m.id
+        // answered on whichever connection is the room's by then: the relay takes it only from that one.
+        this.host.join(
+          {
+            id,
+            userId: m.userId,
+            email: String(m.email ?? ""),
+            name: String(m.name ?? ""),
+            deviceKey: m.deviceKey,
+            label: String(m.label ?? "device"),
+            platform: typeof m.platform === "string" ? m.platform : null,
+          },
+          (a) => {
+            // not connected just then (connecting again): the answer is lost, and the device asks again.
+            if (this.control?.readyState !== WebSocket.OPEN || !this.connected) return
+            try {
+              this.control.send(JSON.stringify({ t: "join-answer", id, ...a }))
+            } catch {}
+          },
+        )
+      }
     }
     ws.onerror = () => {}
     ws.onclose = (e) => this.dropped(ws, e.code, e.reason)

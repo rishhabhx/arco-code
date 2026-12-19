@@ -205,6 +205,11 @@ export interface UserConfig {
      * carries their connections end to end encrypted, and can't read them.
      */
     relay: string
+    /**
+     * a device signed in to this host's account on the relay (arco connect) joins only once a person approves it
+     * here (arco devices requests). false lets every device on the account in at once.
+     */
+    approveDevices: boolean
   }
 }
 
@@ -237,7 +242,15 @@ const USER_DEFAULTS: UserConfig = {
   display: { icons: "plain" },
   updates: { check: true, auto: false },
   skills: { refresh: true, catalogs: [], hide: [], scout: "off" },
-  remote: { enabled: false, port: 7178, bind: "127.0.0.1", publicUrl: "", tailscale: false, relay: "" },
+  remote: {
+    enabled: false,
+    port: 7178,
+    bind: "127.0.0.1",
+    publicUrl: "",
+    tailscale: false,
+    relay: "",
+    approveDevices: true,
+  },
 }
 
 function readToml(file: string): Record<string, any> {

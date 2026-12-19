@@ -226,6 +226,10 @@ Usage
                                 reach it; off leaves the account
   arco devices [rm <id> | rename <id> <name>]
                                 the devices paired with this machine; rm revokes one at once
+  arco devices requests | approve <request> [--scope read|operate|full] | deny <request>
+                                devices signed in to this machine's account asking to join it (arco
+                                connect); check the key the device shows, then approve or deny
+  arco devices approval on|off  whether such a device waits for you to approve it (on by default)
   arco hosts [add '<link>' [--name n] [--url u] | rm <name>]
                                 the machines this one is paired with; then arco --host <name> runs any
                                 command or the dashboard on that machine

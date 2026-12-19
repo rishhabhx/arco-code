@@ -12,6 +12,7 @@ import { fromB64url, sendPush, validEndpoint, vapidKey } from "../../remote/push
 import { cleanLabel } from "../../remote/devices.ts"
 import { onDrain } from "../flow.ts"
 import { tailscaleServe, tailscaleUnserve } from "../../remote/tailscale.ts"
+import { onJoin } from "./connect.ts"
 import os from "node:os"
 
 const AUTH_FAILURES = 3
@@ -84,6 +85,8 @@ export function syncRelay(d: Daemon) {
       )
       return a.status === 200 ? { ok: true, ...a.body } : { ok: false, ...a.body }
     },
+    join: (m, answer) =>
+      void onJoin(d, m, answer).catch((e) => log(`connect: a join request: ${(e as Error).message}`)),
     connect: (socket, deviceId) => {
       const device = d.devices.active(deviceId)!
       const conn = d.addConn(socket, {
@@ -147,10 +150,12 @@ function status(d: Daemon) {
     relay: d.relay?.state() ?? null,
     /** the account on a relay this host is linked to (arco connect). */
     account: d.devices.account(),
+    /** a device joining through the account waits for a person to approve it here. */
+    approveDevices: d.config().remote.approveDevices,
   }
 }
 
-function scopesOf(p: { scope?: unknown; scopes?: unknown }): Scope[] {
+export function scopesOf(p: { scope?: unknown; scopes?: unknown }): Scope[] {
   if (p.scopes !== undefined) {
     const s = parseScopes(p.scopes)
     if (!s) throw new ArcoError("invalid_arguments", "scopes are some of read, operate, terminal, admin.")
@@ -200,10 +205,22 @@ export function remoteHandlers(d: Daemon) {
      */
     "remote.set": async (
       _c,
-      p: { enabled?: boolean; tailscale?: boolean; publicUrl?: string | null; relay?: string | null },
+      p: {
+        enabled?: boolean
+        tailscale?: boolean
+        publicUrl?: string | null
+        relay?: string | null
+        approveDevices?: boolean
+      },
     ) => {
+      if (typeof p.approveDevices === "boolean") {
+        saveRemote({ approveDevices: p.approveDevices })
+        d.cfg.at = 0
+        if (p.enabled === undefined && p.tailscale === undefined && p.publicUrl === undefined && p.relay === undefined)
+          return status(d)
+      }
       if (p.enabled === undefined && p.tailscale === undefined && p.publicUrl === undefined && p.relay === undefined)
-        throw new ArcoError("invalid_arguments", "Say enabled, tailscale, publicUrl or relay.")
+        throw new ArcoError("invalid_arguments", "Say enabled, tailscale, publicUrl, relay or approveDevices.")
       if (p.relay) {
         try {
           relayBase(p.relay)

@@ -96,9 +96,52 @@ const pairCommand: Command = async ({ c, flags, json }) => {
   return 0
 }
 
-/** arco devices [rm <id> | rename <id> <name>]: the devices paired with this machine. */
-const devicesCommand: Command = async ({ c, rest, json }) => {
+/**
+ * arco devices [rm <id> | rename <id> <name> | requests | approve <request> [--scope s] | deny <request> |
+ * approval on|off]: the devices paired with this machine, and those asking to join through its account.
+ */
+const devicesCommand: Command = async ({ c, rest, flags, json }) => {
   const [sub, id, ...name] = rest
+  if (sub === "requests") {
+    const list = await c.request("devices.requests")
+    out(json, list, () =>
+      list.length
+        ? [
+            boxTable(
+              list.map((r) => [r.id, r.label, r.platform ?? "", r.email, r.thumbprint.slice(0, 8), ago(r.at)]),
+              ["REQUEST", "DEVICE", "PLATFORM", "ACCOUNT", "KEY", "ASKED"],
+            ),
+            "Check KEY against the device, then: arco devices approve <request> (or deny <request>)",
+          ].join("\n")
+        : "No device is waiting to join.",
+    )
+    return 0
+  }
+  if (sub === "approve") {
+    if (!id)
+      throw new ArcoError("missing_argument", "Which request? It's in arco devices requests.", "arco devices requests")
+    const d = await c.request("devices.approve", { id, scope: flagText(flags, "scope") })
+    out(json, d, () => `${d.label} joined as ${d.id} (it can ${d.scopes.join(", ")}).`)
+    return 0
+  }
+  if (sub === "deny") {
+    if (!id)
+      throw new ArcoError("missing_argument", "Which request? It's in arco devices requests.", "arco devices requests")
+    const r = await c.request("devices.deny", { id })
+    out(json, r, () => `Turned ${r.label} (${r.email}) away.`)
+    return 0
+  }
+  if (sub === "approval") {
+    if (id !== "on" && id !== "off")
+      throw new ArcoError("invalid_arguments", "arco devices approval takes on or off.", "arco devices approval on")
+    const st = await c.request("remote.set", { approveDevices: id === "on" })
+    out(json, { approveDevices: st.approveDevices }, () =>
+      st.approveDevices
+        ? "A device joining through this machine's account waits for you to approve it here."
+        : "Every device signed in to this machine's account joins at once, without asking.",
+    )
+    return 0
+  }
   if (sub === "rm" || sub === "revoke") {
     if (!id) throw new ArcoError("missing_argument", "Which device? Its id is in arco devices.", "arco devices")
     const r = await c.request("devices.revoke", { id })
@@ -127,6 +170,13 @@ const devicesCommand: Command = async ({ c, rest, json }) => {
         )
       : "No devices paired yet. Pair one: arco pair",
   )
+  if (!json) {
+    const waiting = await c.request("devices.requests")
+    if (waiting.length)
+      process.stdout.write(
+        `\n${waiting.length} device${waiting.length === 1 ? " is" : "s are"} waiting to join: arco devices requests\n`,
+      )
+  }
   return 0
 }
 

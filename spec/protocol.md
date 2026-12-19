@@ -93,6 +93,7 @@ treats `missing_argument`, `invalid_arguments`, `unknown_command` and `unknown_o
 | `session.removed` | `{"id"}` | a session was removed |
 | `conflicts.updated` | a `ConflictReport` | a repository's conflict scan changed |
 | `run.updated` | a pipeline run | a pipeline run moved on |
+| `devices.requests` | `{"requests": [...]}` | devices asking to join through the host's account changed (`devices.requests`) |
 
 `daemon.stopping` (`{"restart": <bool>}`) goes to **every** connection just before the daemon stops. With
 `restart: true` a new daemon follows at once; clients wait for it and connect again, instead of giving up.

@@ -1,19 +1,23 @@
 /**
  * arco connect: the CLI signs in on a relay with a code the person approves in the browser, the daemon links this
  * host to their account with its identity key and signs that sign-in out, the host comes up on the account's list,
- * connected through the relay, and leaves it with arco connect off.
+ * connected through the relay, and leaves it with arco connect off. a device signed in to the account asks to join
+ * the host, waits for a person to approve it here (unless approval is off), then reaches it end to end.
  */
 import { afterAll, expect, test } from "bun:test"
-import { mkdtempSync, realpathSync } from "node:fs"
+import { mkdtempSync, readFileSync, realpathSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { startRelay } from "../../../services/relay/src/bun.ts"
+import { Connection } from "../../client/src/index.ts"
+import { exportPublic, newKeyPair, thumbprint } from "../../core/src/remote/keys.ts"
 import { removeWhenFree } from "../../core/test/support/cleanup.ts"
 import { cli, isolatedEnv, MAIN } from "./harness.ts"
 
 const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "arco-connect-")))
+const notices = path.join(tmp, "notices.jsonl")
 const env = isolatedEnv(path.join(tmp, "host"), "connect-host", {
-  extra: { ARCO_REMOTE_PORT: "0", ARCO_NO_BROWSER: "1" },
+  extra: { ARCO_REMOTE_PORT: "0", ARCO_NO_BROWSER: "1", ARCO_NOTIFY_LOG: notices },
 })
 const { arco, run } = cli(env, () => tmp)
 const relay = startRelay({ port: 0, accounts: { test: true, pollSeconds: 1 } })
@@ -43,13 +47,14 @@ async function until<T>(fn: () => Promise<T | null | undefined | false>, ms = 80
   throw new Error("timed out")
 }
 
-test("arco connect links this host to the account that approves its code, and arco connect off leaves it", async () => {
+/**
+ * arco connect, as a person does it: the CLI prints the page and the code on stderr and waits; signed in on the
+ * relay's page, they claim the code and approve it.
+ */
+async function connectAs(email: string, label: string) {
   const t = await helpers()
-  const user = await t.saveUser(t.createUser({ email: "ada@connect.dev" }))
-  const { hostId } = await arco("serve")
-
-  // the CLI prints the page and the code on stderr, and waits.
-  const p = Bun.spawn([process.execPath, MAIN, "connect", "--relay", relay.url, "--label", "ada-laptop", "--json"], {
+  const user = await t.saveUser(t.createUser({ email }))
+  const p = Bun.spawn([process.execPath, MAIN, "connect", "--relay", relay.url, "--label", label, "--json"], {
     env,
     cwd: tmp,
     stdout: "pipe",
@@ -66,14 +71,11 @@ test("arco connect links this host to the account that approves its code, and ar
     said += dec.decode(value)
     return said.match(/user_code=([A-Z0-9]+)/)?.[1]
   }, 15_000)
-  expect(said).toContain(`${relay.url}/device?user_code=${userCode}`)
   reader.releaseLock()
 
-  // the person, signed in on the relay's page, approves it.
   const cookie = new Headers(await t.getAuthHeaders({ userId: user.id }))
   cookie.set("origin", relay.url)
   cookie.set("content-type", "application/json")
-  // the page claims the code for the signed-in person, then approves it.
   expect((await fetch(`${relay.url}/api/auth/device?user_code=${userCode}`, { headers: cookie })).status).toBe(200)
   const approved = await fetch(`${relay.url}/api/auth/device/approve`, {
     method: "POST",
@@ -81,9 +83,15 @@ test("arco connect links this host to the account that approves its code, and ar
     body: JSON.stringify({ userCode }),
   })
   expect(approved.status).toBe(200)
-
   expect(await p.exited).toBe(0)
-  const linked = JSON.parse(await stdout)
+  const { token } = await t.login({ userId: user.id })
+  return { user, said, userCode, token, linked: JSON.parse(await stdout) }
+}
+
+test("arco connect links this host to the account that approves its code, and arco connect off leaves it", async () => {
+  const { hostId } = await arco("serve")
+  const { user, said, userCode, token, linked } = await connectAs("ada@connect.dev", "ada-laptop")
+  expect(said).toContain(`${relay.url}/device?user_code=${userCode}`)
   expect(linked).toMatchObject({
     account: { relay: relay.url, userId: user.id, email: "ada@connect.dev" },
     label: "ada-laptop",
@@ -91,13 +99,12 @@ test("arco connect links this host to the account that approves its code, and ar
     limit: 3,
   })
 
-  // the sign-in the CLI got is gone: only the page's own remains.
+  // the sign-in the CLI got is gone: only the page's own remains (and the one this test signs in with).
   const db = (await relay.auth!.$context).adapter
   const sessions = await db.findMany({ model: "session", where: [{ field: "userId", value: user.id }] })
-  expect(sessions).toHaveLength(1)
+  expect(sessions).toHaveLength(2)
 
   // the host is on the account's list, and connects to the relay as itself.
-  const { token } = await t.login({ userId: user.id })
   const hosts = () =>
     fetch(`${relay.url}/api/hosts`, { headers: { authorization: `Bearer ${token}` } }).then((r) => r.json())
   expect((await hosts()).hosts).toMatchObject([{ hostId, label: "ada-laptop" }])
@@ -114,6 +121,106 @@ test("arco connect links this host to the account that approves its code, and ar
   expect(again.code).toBe(1)
   expect(again.err.reason).toBe("not_found")
 }, 60_000)
+
+test("a device signed in to the account joins the host once a person approves it here, then reaches it", async () => {
+  const { hostId } = await arco("serve")
+  const { token } = await connectAs("bo@connect.dev", "bo-desk")
+  const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" }
+  const hosts = () => fetch(`${relay.url}/api/hosts`, { headers: auth }).then((r) => r.json())
+  await until(async () => (await hosts()).hosts[0]?.online === true)
+
+  const newDevice = async () => {
+    const pair = await newKeyPair(false)
+    return { privateKey: pair.privateKey, publicJwk: await exportPublic(pair.publicKey) }
+  }
+  const ask = async (key: { publicJwk: unknown }, label: string) => {
+    const r = await fetch(`${relay.url}/api/hosts/${hostId}/join`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ deviceKey: key.publicJwk, label, platform: "ios" }),
+    })
+    expect(r.status).toBe(202)
+    const body = await r.json()
+    const status = () =>
+      fetch(`${relay.url}/api/hosts/${hostId}/join/${body.requestId}`, { headers: auth }).then((x) => x.json())
+    const answered = () =>
+      until(async () => {
+        const st = await status()
+        return st.status !== "pending" && st
+      })
+    return { ...body, status, answered }
+  }
+
+  // the host keeps the request for a person, and tells them.
+  const phone = await newDevice()
+  const asked = await ask(phone, "bo-phone")
+  const waiting = await until(async () => {
+    const r = await arco("devices", "requests")
+    return r.length && r
+  })
+  expect(waiting).toMatchObject([
+    { label: "bo-phone", platform: "ios", email: "bo@connect.dev", thumbprint: await thumbprint(phone.publicJwk) },
+  ])
+  expect((await asked.status()).status).toBe("pending")
+  const told = await until(async () => readFileSync(notices, "utf8").includes("A device wants to join"))
+  expect(told).toBe(true)
+
+  const device = await arco("devices", "approve", waiting[0].id)
+  expect(device).toMatchObject({ label: "bo-phone", scopes: ["read", "operate"], pairedVia: "account" })
+  const approved = await asked.answered()
+  expect(approved).toMatchObject({ status: "approved", deviceId: device.id, scopes: ["read", "operate"] })
+  expect(await arco("devices", "requests")).toEqual([])
+
+  // the device reaches the host through the relay, end to end, with the key it joined with.
+  const conn = new Connection(
+    {
+      hostId,
+      label: approved.label,
+      url: "http://127.0.0.1:9",
+      deviceId: approved.deviceId,
+      scopes: approved.scopes,
+      addedAt: Date.now(),
+      hostKey: approved.hostKey,
+      relay: relay.url,
+    },
+    phone,
+  )
+  conn.start()
+  try {
+    await until(async () => conn.phase === "live", 15_000)
+    expect(conn.state.get().route).toBe("relay")
+    expect((await conn.request("daemon.info")).pid).toBeGreaterThan(0)
+  } finally {
+    conn.stop()
+  }
+
+  // turned away, a device hears so.
+  const stranger = await ask(await newDevice(), "not mine")
+  const [w] = await until(async () => {
+    const r = await arco("devices", "requests")
+    return r.length && r
+  })
+  expect(await arco("devices", "deny", w.id)).toMatchObject({ label: "not mine" })
+  expect(await stranger.answered()).toMatchObject({ status: "refused" })
+
+  // with approval off, a device joins at once.
+  expect(await arco("devices", "approval", "off")).toEqual({ approveDevices: false })
+  try {
+    const tablet = await ask(await newDevice(), "bo-tablet")
+    expect(await tablet.answered()).toMatchObject({ status: "approved", scopes: ["read", "operate"] })
+  } finally {
+    await arco("devices", "approval", "on")
+  }
+  // a device already paired asks again: it comes in as the device it is.
+  const again = await ask(phone, "bo-phone")
+  expect(await again.answered()).toMatchObject({ status: "approved", deviceId: device.id })
+  // revoked, its key stays out: asking again is refused at once, without asking anyone.
+  await arco("devices", "rm", device.id)
+  const revoked = await ask(phone, "bo-phone")
+  expect(await revoked.answered()).toMatchObject({ status: "refused", reason: expect.stringContaining("revoked") })
+  expect(await arco("devices", "requests")).toEqual([])
+  await arco("connect", "off")
+}, 90_000)
 
 test("a relay that keeps no accounts says so", async () => {
   const bare = startRelay({ port: 0 })
