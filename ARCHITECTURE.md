@@ -188,7 +188,10 @@ screen's state and doing one thing. The home tabs and the dashboard share code o
 
 ### services/relay
 
-The relay hosts reach devices through when the devices can't reach them (`arco serve --relay`). A host keeps a
+The relay hosts reach devices through when the devices can't reach them (`arco serve --relay`). arco's own is
+the default (`HOSTED_RELAY` in `relay-wire.ts`, `defaultRelay()` in `platform/config.ts`; `ARCO_RELAY` changes it or
+turns it off): a host that names no relay in `config.toml` comes through it, and `arco connect` links to accounts
+there; a saved `relay = ""` keeps a host off any relay. A host keeps a
 connection in the room named by its identity key's thumbprint, proving it holds that key; each device that comes
 for it gets a stream the host joins, and the relay forwards their messages as they are. They're end to end
 encrypted (`core/src/remote/e2e.ts`), so the relay sees who connects and how much, never what. Rooms store nothing.

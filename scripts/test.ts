@@ -15,7 +15,8 @@ const run = (args: string[], cwd: string) =>
   Bun.spawnSync([process.execPath, "test", ...args], {
     cwd,
     stdio: ["inherit", "inherit", "inherit"],
-    env: process.env,
+    // no test reaches arco's own relay, whichever way it starts arco.
+    env: { ...process.env, ARCO_RELAY: process.env.ARCO_RELAY ?? "" },
   }).exitCode
 const cli = run(
   [`--parallel=${workers}`, "--timeout=30000", "packages/core/test", "packages/cli/test", "services/relay/test"],

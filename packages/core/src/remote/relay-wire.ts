@@ -11,6 +11,9 @@
  */
 export const RELAY_VERSION = "arco-relay/1"
 
+/** arco's own relay: where hosts are reached from anywhere, and accounts kept, unless another is named. */
+export const HOSTED_RELAY = "https://arco-relay.arcocode-relay.workers.dev"
+
 /** what a host sends on its control connection to keep it open, and the relay's answer. */
 export const PING = "ping"
 export const PONG = "pong"

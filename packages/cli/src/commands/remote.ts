@@ -4,6 +4,7 @@
 import { ArcoError } from "@arco/core/protocol"
 import { startSignIn, waitForSignIn } from "@arco/core/remote/account"
 import { openUrl } from "@arco/core/platform/open-url"
+import { defaultRelay, loadUserConfig } from "@arco/core/platform/config"
 import type { Command, CommandModule, Ctx, OfflineCtx } from "./shared.ts"
 import { boxTable, flagText, out } from "./shared.ts"
 import { qrLines } from "../qr.ts"
@@ -222,7 +223,7 @@ async function hostsCommand({ rest, flags, json }: OfflineCtx): Promise<number> 
 
 /**
  * arco connect [--relay <address>] [--label <name>] [--no-browser] [--for <email>] | off | status: links this machine to your account
- * on a relay, signing in with a code you approve in the browser. linked, it's on the account's list on every device
+ * on a relay (arco's own unless named), signing in with a code you approve in the browser. linked, it's on the account's list on every device
  * signed in to it. this machine keeps which account it's on, never a way to act as it.
  */
 const connectCommand: Command = async ({ c, rest, flags, json }) => {
@@ -249,12 +250,17 @@ const connectCommand: Command = async ({ c, rest, flags, json }) => {
                 ? `✗ Not connected to the relay: ${st.relay.error}`
                 : "Not connected to the relay yet.",
           ].join("\n")
-        : "This machine isn't linked to an account. Link it: arco connect --relay https://<relay>",
+        : "This machine isn't linked to an account. Link it: arco connect",
     )
     return 0
   }
   if (sub !== undefined) throw new ArcoError("invalid_arguments", "arco connect takes off or status.", "arco connect")
-  const relay = (flagText(flags, "relay") ?? st.account?.relay ?? st.relay?.url ?? "").replace(/\/+$/, "")
+  // the account's relay, then this machine's, then arco's own.
+  const relay = (
+    flagText(flags, "relay") ??
+    st.account?.relay ??
+    (st.relay?.url || loadUserConfig().remote.relay || defaultRelay())
+  ).replace(/\/+$/, "")
   if (!relay)
     throw new ArcoError(
       "missing_argument",

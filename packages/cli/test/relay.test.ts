@@ -297,3 +297,47 @@ test("a link made right after the relay is set waits for the relay to say it ser
     slow.stop(true)
   }
 }, 20_000)
+
+/** a machine of its own, whose default relay (arco's own, in use) is this test's. */
+function machine(name: string) {
+  return cli(
+    isolatedEnv(path.join(tmp, name), `relay-${name}`, { extra: { ARCO_REMOTE_PORT: "0", ARCO_RELAY: relay.url } }),
+    () => tmp,
+  )
+}
+
+test("a machine that names no relay comes through arco's own; one served without a relay stays without", async () => {
+  const fresh = machine("fresh")
+  const kept = machine("kept")
+  // served before, with no relay: config.toml says so, and that stands.
+  mkdirSync(path.join(tmp, "kept", "home"), { recursive: true })
+  writeFileSync(path.join(tmp, "kept", "home", "config.toml"), '[remote]\nenabled = false\nrelay = ""\n')
+  try {
+    await fresh.arco("serve", "on")
+    const st = await until(async () => {
+      const s = await fresh.arco("serve")
+      return s.relay?.connected && s
+    })
+    expect(st.relay.url).toBe(relay.url)
+    // the link a device pairs with goes through it too.
+    const link = await fresh.arco("pair")
+    expect(link.urls[0]).toStartWith(relay.url)
+
+    // --no-relay sticks: the machine leaves the relay, and isn't put back on it.
+    expect((await fresh.arco("serve", "--no-relay")).relay).toBeNull()
+    await fresh.arco("daemon", "restart")
+    expect((await fresh.arco("serve")).relay).toBeNull()
+
+    const on = await kept.arco("serve", "on")
+    expect(on.relay).toBeNull()
+    // signing in to an account, it still goes to arco's own (this one keeps none, and says so).
+    const signIn = await kept.run("connect", "--no-browser")
+    expect(signIn.err).toMatchObject({
+      reason: "no_accounts",
+      message: `The relay ${relay.url} doesn't keep accounts.`,
+    })
+  } finally {
+    await fresh.run("daemon", "stop")
+    await kept.run("daemon", "stop")
+  }
+}, 60_000)

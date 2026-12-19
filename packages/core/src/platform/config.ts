@@ -7,6 +7,7 @@ import path from "node:path"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { parse, stringify } from "smol-toml"
 import { paths } from "./paths.ts"
+import { HOSTED_RELAY } from "../remote/relay-wire.ts"
 import type { AgentKind } from "../types.ts"
 import type { StepDef } from "../coordination/pipeline.ts"
 import type { ScheduleDef } from "../coordination/schedules.ts"
@@ -202,7 +203,7 @@ export interface UserConfig {
     tailscale: boolean
     /**
      * a relay devices reach this host through from anywhere, without an open port: https://… "" when none. it
-     * carries their connections end to end encrypted, and can't read them.
+     * carries their connections end to end encrypted, and can't read them. unset, arco's own (defaultRelay()).
      */
     relay: string
     /**
@@ -279,8 +280,20 @@ export function loadRepoConfig(repoRoot: string | null): RepoConfig {
   return merge(REPO_DEFAULTS, readToml(path.join(repoRoot, "arco.toml")))
 }
 
+/**
+ * the relay used where config.toml names none: arco's own, or ARCO_RELAY's ("" or off: none, as in tests). a
+ * [remote] relay saved as "" stays none: a machine served without a relay isn't moved onto one.
+ */
+export function defaultRelay(): string {
+  const v = process.env.ARCO_RELAY
+  if (v === undefined) return HOSTED_RELAY
+  const t = v.trim()
+  return t === "off" ? "" : t.replace(/\/+$/, "")
+}
+
 export function loadUserConfig(): UserConfig {
-  return merge(USER_DEFAULTS, readToml(paths.config))
+  const defaults = { ...USER_DEFAULTS, remote: { ...USER_DEFAULTS.remote, relay: defaultRelay() } }
+  return merge(defaults, readToml(paths.config))
 }
 
 /**

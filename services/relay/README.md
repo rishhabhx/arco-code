@@ -31,7 +31,8 @@ sleeps, and costs nothing while it sleeps. The host's keep-alive ping is answere
 
    The scripts pin wrangler to 4.172.1, the last version that runs on Node 22.12; later ones need Node 22.19.
 
-3. On each host, run `arco serve --relay https://arco-relay.<you>.workers.dev`.
+3. On each host, run `arco serve --relay https://arco-relay.<you>.workers.dev` (arco's own relay is the default;
+   `ARCO_RELAY=https://…` makes yours the default instead, and `ARCO_RELAY=off` none).
 
 The free plan has daily limits that reset at midnight UTC: 100,000 requests to the Worker and 100,000 Durable Object
 requests. WebSocket messages into a Durable Object count as one request per 20 messages, and messages it sends count

@@ -50,6 +50,8 @@ export function isolatedEnv(tmp: string, name: string, opts: EnvOptions = {}): I
     ...(opts.watch ? {} : { ARCO_WATCH: "0" }),
     // no agent is asked about its account (daemon/probes.ts).
     ARCO_PROBE: "0",
+    // no host reaches arco's own relay: a test names the relay it starts.
+    ARCO_RELAY: "",
     ...opts.extra,
   }
   delete env.ARCO_SESSION_ID

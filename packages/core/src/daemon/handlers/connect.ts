@@ -6,7 +6,7 @@
  */
 import os from "node:os"
 import type { Daemon } from "../../daemon.ts"
-import { saveRemote } from "../../platform/config.ts"
+import { defaultRelay, saveRemote } from "../../platform/config.ts"
 import { ArcoError } from "../../protocol.ts"
 import {
   accountOf,
@@ -129,7 +129,8 @@ function linked(d: Daemon, account: LinkedAccount): LinkedAccount {
 }
 
 function relayOf(d: Daemon, given: string | undefined): string {
-  const relay = (given || d.config().remote.relay || "").replace(/\/+$/, "")
+  // a machine served without a relay still links to an account on arco's own.
+  const relay = (given || d.config().remote.relay || defaultRelay()).replace(/\/+$/, "")
   if (!relay)
     throw new ArcoError(
       "invalid_arguments",

@@ -10,6 +10,7 @@ import { openSignIn } from "../components/account/SignIn.tsx"
 import { auth } from "../lib/account.ts"
 import { navigate } from "../router.ts"
 import { Button } from "../ui/button.tsx"
+import { HOSTED_RELAY } from "@arco/core/remote/relay-wire"
 
 export function HostedEmpty() {
   return (
@@ -58,7 +59,9 @@ function Steps() {
       </Step>
       <Step n={2}>
         <p>Run on your computer:</p>
-        <CommandLine command={`arco connect --relay ${location.origin}`} />
+        <CommandLine
+          command={location.origin === HOSTED_RELAY ? "arco connect" : `arco connect --relay ${location.origin}`}
+        />
         {data ? (
           <div className="mt-4">
             <AccountHostRows empty={<p className="text-xs text-muted-foreground">Waiting for your computer…</p>} />

@@ -214,16 +214,17 @@ Usage
   arco serve [on [--tailscale | --url <address>] [--relay <address> | --no-relay] | off]
                                 whether paired devices (phones, browsers, other machines) can reach this
                                 one; it listens on this machine only: --tailscale gives it an HTTPS
-                                address on your tailnet, --url names a tunnel of your own, --relay a
-                                relay that carries devices' connections end to end encrypted; every
-                                device signs in with its own key
+                                address on your tailnet, --url names a tunnel of your own; devices
+                                elsewhere come through arco's relay (end to end encrypted), or the one
+                                --relay names, or none with --no-relay; every device signs in with its
+                                own key
   arco pair [--scope read|operate|full] [--label phone] [--minutes 5]
                                 a one-time link a device pairs with; operate (the default) can run and
                                 answer agents but not type into terminals; full can do everything
   arco connect [--relay <address>] [--label <name>] [--no-browser] | off | status
-                                link this machine to your account on a relay: sign in with a code you
-                                approve in the browser, and every device signed in to the account can
-                                reach it; off leaves the account
+                                link this machine to your account on arco's relay (or --relay's): sign
+                                in with a code you approve in the browser, and every device signed in to
+                                the account can reach it; off leaves the account
   arco connect --for <email> [--relay <address>] [--label <name>]
                                 no browser here: ask the account with that email to take this machine;
                                 its owner approves it on the relay, checking the code printed here

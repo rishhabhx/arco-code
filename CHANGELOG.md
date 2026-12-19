@@ -83,6 +83,11 @@ What changed in each release of arco, newest first. The format follows
     service can read them (credentials in `services/relay/README.md`). A machine linked with `arco connect` sends
     its notices to the account's phones that asked for that kind; `arco settings notify --test` says how many took
     it. The account dialog's Mobile clients page lists the phones, what each hears about and its last notice.
+  - arco's own relay (https://arco-relay.arcocode-relay.workers.dev) is the default: `arco connect` links to an
+    account there without `--relay`, and a machine that has never named a relay is reached through it once it's
+    served (`arco pair`, `arco serve on`), end to end encrypted. A machine already served without a relay stays
+    without; `arco serve --no-relay` leaves it, `ARCO_RELAY=https://…` makes another relay the default and
+    `ARCO_RELAY=off` none.
 - Each release comes with a Homebrew formula, a Scoop manifest, WinGet manifests and an AUR package
   (`arcocode-bin`), made from its archives and their checksums, so arco can be installed through those package
   managers once they're published.
