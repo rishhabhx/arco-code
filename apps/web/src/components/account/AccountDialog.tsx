@@ -1,22 +1,23 @@
 /**
- * the account, in one dialog like a hosted account page: its pages on the left (Profile, Security, Connect, Plan)
- * and the open one on the right. opened from the avatar menu, with openAccount(page) from anywhere, or by the
- * relay's /account link (a machine asking to join waits there), which asks to sign in first when no one is.
+ * the account, in one dialog like a hosted account page: its pages on the left (Profile, Security, Mobile clients,
+ * Connect, Plan) and the open one on the right. opened from the avatar menu, with openAccount(page) from anywhere, or
+ * by the relay's /account link (a machine asking to join waits there), which asks to sign in first when no one is.
  */
 import { Dialog as D } from "@base-ui/react/dialog"
-import { Server, ShieldCheck, Sparkles, UserRound, X } from "lucide-react"
+import { Server, ShieldCheck, Smartphone, Sparkles, UserRound, X } from "lucide-react"
 import { type ReactNode, useEffect, useSyncExternalStore } from "react"
 import { auth, useAccountsHere } from "../../lib/account.ts"
 import { useAccountMachines } from "../../lib/accountHosts.ts"
 import { navigate } from "../../router.ts"
 import { cn } from "../../ui/cn.ts"
 import { ConnectPage } from "./pages/Connect.tsx"
+import { MobileClientsPage } from "./pages/MobileClients.tsx"
 import { PlanPage } from "./pages/Plan.tsx"
 import { ProfilePage } from "./pages/Profile.tsx"
 import { SecurityPage } from "./pages/Security.tsx"
 import { openSignIn } from "./SignIn.tsx"
 
-export type AccountPageId = "profile" | "security" | "connect" | "plan"
+export type AccountPageId = "profile" | "security" | "mobile" | "connect" | "plan"
 
 let state: { open: boolean; page: AccountPageId } = { open: false, page: "profile" }
 // a page to open once someone signs in (the /account link while signed out).
@@ -32,6 +33,7 @@ export const openAccount = (page: AccountPageId = "profile") => set({ open: true
 const PAGES: { id: AccountPageId; label: string; icon: ReactNode }[] = [
   { id: "profile", label: "Profile", icon: <UserRound /> },
   { id: "security", label: "Security", icon: <ShieldCheck /> },
+  { id: "mobile", label: "Mobile clients", icon: <Smartphone /> },
   { id: "connect", label: "Connect", icon: <Server /> },
   { id: "plan", label: "Plan", icon: <Sparkles /> },
 ]
@@ -77,6 +79,9 @@ function Account() {
   switch (s.page) {
     case "security":
       page = <SecurityPage onDeleted={close} />
+      break
+    case "mobile":
+      page = <MobileClientsPage />
       break
     case "connect":
       page = <ConnectPage />

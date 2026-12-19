@@ -39,6 +39,21 @@ export interface HostRequestView {
   expiresAt: string
 }
 
+/** a phone signed in to the account that gets its machines' notices (never where its push service reaches it). */
+export interface AccountPhone {
+  id: string
+  platform: "ios" | "android" | string
+  label: string
+  appVersion: string | null
+  sandbox: boolean
+  /** the kinds of notice it asked for: approval, input, failed, finished, … */
+  notify: string[]
+  createdAt: string
+  updatedAt: string
+  lastSentAt: string | null
+  lastError: string | null
+}
+
 export class AccountError extends Error {
   constructor(
     readonly reason: string,
@@ -112,6 +127,16 @@ export class RelayAccount {
 
   rejectRequest(id: string): Promise<{ status: "rejected" }> {
     return this.call(`/api/host-requests/${encodeURIComponent(id)}/reject`, { method: "POST" })
+  }
+
+  /** the phones that get the account's notices, and which platforms this relay can reach. */
+  phones(): Promise<{ devices: AccountPhone[]; reaches: string[] }> {
+    return this.call("/api/push/devices")
+  }
+
+  /** a phone stops getting the account's notices. */
+  removePhone(id: string): Promise<{ removed: boolean }> {
+    return this.call(`/api/push/devices/${encodeURIComponent(id)}`, { method: "DELETE" })
   }
 
   /** asks a host on the account to let this device's key in. */

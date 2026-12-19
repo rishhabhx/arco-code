@@ -2,6 +2,7 @@
 export {
   AccountError,
   type AccountHost,
+  type AccountPhone,
   type AccountUser,
   type HostRequestView,
   joinAccountHost,
