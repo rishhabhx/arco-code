@@ -208,6 +208,12 @@ export const METHOD_SCOPES: Record<Method, MethodScope> = {
   "subagent.stop": "operate",
 }
 
+/** events only devices with a scope are told (and this machine's own clients): what the scope's methods would show. */
+export const EVENT_SCOPES: Record<string, Scope> = {
+  // who's asking to join, by account and key: what devices.requests shows.
+  "devices.requests": "admin",
+}
+
 /** why a principal may not call a method, or null when it may. */
 export function refusal(method: string, scopes: readonly Scope[] | "all"): string | null {
   if (scopes === "all") return null

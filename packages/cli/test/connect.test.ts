@@ -38,6 +38,23 @@ interface Helpers {
 }
 const helpers = async () => ((await relay.auth!.$context) as unknown as { test: Helpers }).test
 
+/** a client on this host's own socket, as the dashboard is: it may do and see everything. */
+async function localClient() {
+  const { ArcoClient } = await import("../../core/src/client.ts")
+  const was = { home: process.env.ARCO_HOME, socket: process.env.ARCO_SOCKET }
+  Object.assign(process.env, { ARCO_HOME: env.ARCO_HOME, ARCO_SOCKET: env.ARCO_SOCKET })
+  try {
+    return await ArcoClient.connect({ autostart: false, client: "connect-test" })
+  } finally {
+    for (const [k, v] of [
+      ["ARCO_HOME", was.home],
+      ["ARCO_SOCKET", was.socket],
+    ] as const)
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+  }
+}
+
 async function until<T>(fn: () => Promise<T | null | undefined | false>, ms = 8000): Promise<T> {
   for (const end = Date.now() + ms; Date.now() < end; ) {
     const v = await fn()
@@ -186,22 +203,33 @@ test("a device signed in to the account joins the host once a person approves it
     phone,
   )
   conn.start()
+  const local = await localClient()
   try {
     await until(async () => conn.phase === "live", 15_000)
     expect(conn.state.get().route).toBe("relay")
     expect((await conn.request("daemon.info")).pid).toBeGreaterThan(0)
+
+    // who's asking to join is the admin scope's to see: a device that can only operate isn't told.
+    const heard: string[] = []
+    conn.on("devices.requests", () => heard.push("device"))
+    await conn.request("subscribe")
+    local.on("devices.requests", () => heard.push("local"))
+    await local.request("subscribe")
+
+    // turned away, a device hears so.
+    const stranger = await ask(await newDevice(), "not mine")
+    const [w] = await until(async () => {
+      const r = await arco("devices", "requests")
+      return r.length && r
+    })
+    expect(await arco("devices", "deny", w.id)).toMatchObject({ label: "not mine" })
+    expect(await stranger.answered()).toMatchObject({ status: "refused" })
+    await until(async () => heard.filter((h) => h === "local").length >= 2)
+    expect(heard).not.toContain("device")
   } finally {
     conn.stop()
+    local.close()
   }
-
-  // turned away, a device hears so.
-  const stranger = await ask(await newDevice(), "not mine")
-  const [w] = await until(async () => {
-    const r = await arco("devices", "requests")
-    return r.length && r
-  })
-  expect(await arco("devices", "deny", w.id)).toMatchObject({ label: "not mine" })
-  expect(await stranger.answered()).toMatchObject({ status: "refused" })
 
   // with approval off, a device joins at once.
   expect(await arco("devices", "approval", "off")).toEqual({ approveDevices: false })

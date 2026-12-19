@@ -258,7 +258,8 @@ Rules the code keeps everywhere. Change one only on purpose, and update this fil
   its own entries (hooks, MCP servers, skill links).
 - **Every request says what a remote device needs to make it** (`remote/scopes.ts`, checked against
   `spec/methods.json`). The local socket is the OS user and may do everything; a device may do what its scopes
-  allow, and nothing before it has signed in. No reusable secret (a token, a password) is ever sent: a device signs
+  allow, and nothing before it has signed in. An event that shows what a scope's requests show goes only to devices
+  with that scope (`EVENT_SCOPES`): who's asking to join is the admin scope's. No reusable secret (a token, a password) is ever sent: a device signs
   each connection's challenge with its key. A route through something in between (the relay) is end to end
   encrypted, and the device checks it reached the host's identity key before it says anything.
 - **Tests are isolated.** No test uses the real `~/.arco`, the default socket, or an agent's real home.

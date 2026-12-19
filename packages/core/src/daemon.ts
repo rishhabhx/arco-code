@@ -43,7 +43,7 @@ import { remoteHandlers, startListening } from "./daemon/handlers/remote.ts"
 import { Devices } from "./remote/devices.ts"
 import type { RelayLink } from "./remote/relay.ts"
 import { PushSubscriptions, type Vapid } from "./remote/push.ts"
-import { refusal } from "./remote/scopes.ts"
+import { EVENT_SCOPES, refusal } from "./remote/scopes.ts"
 import { sendMessage } from "./daemon/flow.ts"
 import {
   LIVE_STATUSES,
@@ -351,8 +351,14 @@ export class Daemon {
     sendMessage(conn, msg)
   }
 
+  /** an event to every subscribed connection; one a scope keeps goes to devices with that scope only (EVENT_SCOPES). */
   emit(event: string, data: unknown) {
-    for (const c of this.conns) if (c.subscribed) this.send(c, { t: "evt", event, data })
+    const need = EVENT_SCOPES[event]
+    for (const c of this.conns) {
+      if (!c.subscribed) continue
+      if (need && c.principal.kind === "device" && !c.principal.scopes.includes(need)) continue
+      this.send(c, { t: "evt", event, data })
+    }
   }
 
   async onRequest(conn: Conn, req: Request) {
