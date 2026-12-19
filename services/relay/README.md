@@ -46,9 +46,9 @@ accounts works as before.
 
 **On Cloudflare**, once, from `services/relay`:
 
-1. Make the database, then paste the `[[d1_databases]]` block it prints into `wrangler.toml` (keep `binding = "DB"`):
-   `bunx wrangler@4.172.1 d1 create arco-accounts`. D1's free plan allows 5 million rows read and 100,000 written a
-   day.
+1. Make the database: `bunx wrangler@4.172.1 d1 create arco-accounts`, then put the id it prints in place of the
+   `database_id` in `wrangler.toml` (that one is arco's hosted relay's). D1's free plan allows 5 million rows read
+   and 100,000 written a day.
 2. Make its tables: `bun run migrate:remote` (again after each update that adds a file to `migrations/`).
 3. Give it a secret that signs sign-ins, any long random string: `bunx wrangler@4.172.1 secret put BETTER_AUTH_SECRET`.
 4. For GitHub sign-in, register an OAuth App at github.com/settings/developers with the callback
