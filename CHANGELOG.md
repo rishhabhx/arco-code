@@ -64,6 +64,8 @@ What changed in each release of arco, newest first. The format follows
     says where it's linked. A device signed in to the account can ask to join one of its machines through the relay:
     the machine shows a notice and waits for you to approve it (`arco devices requests`, `approve`, `deny`; or
     `arco devices approval off` to let the account's devices in at once), then the device reaches it end to end.
+    A machine with no browser at hand asks with `arco connect --for <email>`: the owner of that (verified) email
+    approves it from their account on the relay, checking the code it printed.
 - Each release comes with a Homebrew formula, a Scoop manifest, WinGet manifests and an AUR package
   (`arcocode-bin`), made from its archives and their checksums, so arco can be installed through those package
   managers once they're published.

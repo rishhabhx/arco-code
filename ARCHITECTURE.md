@@ -131,7 +131,9 @@ Everything arco can do. The CLI and the dashboard stay thin.
   that sign-in out. The host keeps which account it's on, never a credential for it. A device signed in to the
   account asks to join through the relay; the host takes requests only for its own account, a person approves each
   here (`arco devices requests`; `remote.approveDevices`, on by default), and the device's key becomes a paired
-  device (`paired_via` "account"), reached end to end like any other.
+  device (`paired_via` "account"), reached end to end like any other. A host with no browser at hand asks an account
+  by email instead (`arco connect --for`): it signs the request, the owner of that verified email approves it on
+  the relay (`services/relay/src/accounts/requests.ts`), and the host, asking where it stands, takes the link.
   A device can pair through it too: it signs the handshake with the key it pairs, checks the host's key against the
   thumbprint in the pairing link, and sends the secret sealed (`server.ts` `redeemPairing` answers both ways).
 

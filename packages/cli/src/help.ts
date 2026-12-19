@@ -224,6 +224,9 @@ Usage
                                 link this machine to your account on a relay: sign in with a code you
                                 approve in the browser, and every device signed in to the account can
                                 reach it; off leaves the account
+  arco connect --for <email> [--relay <address>] [--label <name>]
+                                no browser here: ask the account with that email to take this machine;
+                                its owner approves it on the relay, checking the code printed here
   arco devices [rm <id> | rename <id> <name>]
                                 the devices paired with this machine; rm revokes one at once
   arco devices requests | approve <request> [--scope read|operate|full] | deny <request>

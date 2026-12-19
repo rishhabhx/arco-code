@@ -7,7 +7,7 @@
 import { ArcoError } from "../protocol.ts"
 import type { PublicJwk } from "./keys.ts"
 import { sign } from "./keys.ts"
-import { linkText, unlinkText } from "./relay-wire.ts"
+import { linkText, requestText, unlinkText } from "./relay-wire.ts"
 
 /** the client id arco's CLI signs in as (the relay accepts no other). */
 export const CLI_CLIENT = "arco-cli"
@@ -172,4 +172,76 @@ export async function unlinkHost(
 /** ends the token's session on the relay; done once the host is linked, so nothing here can act as the account. */
 export async function signOut(relay: string, token: string, f: Fetch = fetch): Promise<void> {
   await call(relay, "/api/auth/sign-out", { method: "POST", token, body: "{}" }, f).catch(() => {})
+}
+
+/** a host asking an account it isn't signed in to to take it: what its owner checks, and where they approve it. */
+export interface HostRequest {
+  requestId: string
+  code: string
+  expiresAt: string
+  /** seconds between asks while it waits. */
+  interval: number
+  approveUrl: string
+}
+
+/** asks the account with this email to take this host (arco connect --for), signing with the host's key. */
+export async function requestHost(
+  relay: string,
+  email: string,
+  host: { hostId: string; label: string; key: { privateKey: CryptoKey; publicJwk: PublicJwk } },
+  f: Fetch = fetch,
+): Promise<HostRequest> {
+  const at = new Date().toISOString()
+  const sig = await sign(host.key.privateKey, requestText(relay, email, host.hostId, at))
+  const { status, body } = await call(
+    relay,
+    "/api/host-requests",
+    {
+      method: "POST",
+      body: JSON.stringify({ email, hostId: host.hostId, hostKey: host.key.publicJwk, label: host.label, at, sig }),
+    },
+    f,
+  )
+  if (status === 429) throw new ArcoError("too_many_requests", "The relay has had too many requests: try again later.")
+  if (status !== 202 || typeof body.requestId !== "string")
+    throw new ArcoError("request_failed", `The relay didn't take the request: ${String(body.message ?? status)}`)
+  const approveUrl = String(body.approveUrl ?? relay)
+  return {
+    requestId: body.requestId,
+    code: String(body.code),
+    expiresAt: String(body.expiresAt),
+    interval: Number(body.interval) || 3,
+    // the page to approve it on is the relay's own: anything else isn't shown.
+    approveUrl: new URL(approveUrl).origin === new URL(relay).origin ? approveUrl : relay,
+  }
+}
+
+export type HostRequestStatus =
+  | { status: "pending" | "rejected" }
+  | { status: "approved"; hostId: string; account: { userId: string; email: string; name: string } }
+
+/** where a host's request stands; it ran out (or never was) is an error. */
+export async function hostRequestStatus(
+  relay: string,
+  requestId: string,
+  f: Fetch = fetch,
+): Promise<HostRequestStatus> {
+  const { status, body } = await call(relay, `/api/host-requests/${encodeURIComponent(requestId)}`, {}, f)
+  if (status === 404) throw new ArcoError("request_expired", "The request ran out before it was answered.")
+  if (status !== 200) throw new ArcoError("request_failed", `The relay didn't say: ${String(body.message ?? status)}`)
+  if (body.status === "approved") {
+    const a = body.account as { userId?: unknown; email?: unknown; name?: unknown } | undefined
+    if (typeof a?.userId !== "string") throw new ArcoError("request_failed", "The relay's answer named no account.")
+    return {
+      status: "approved",
+      hostId: String(body.hostId),
+      account: { userId: a.userId, email: String(a.email ?? ""), name: String(a.name ?? "") },
+    }
+  }
+  return { status: body.status === "rejected" ? "rejected" : "pending" }
+}
+
+/** a host stops asking. */
+export async function cancelHostRequest(relay: string, requestId: string, f: Fetch = fetch): Promise<void> {
+  await call(relay, `/api/host-requests/${encodeURIComponent(requestId)}`, { method: "DELETE" }, f).catch(() => {})
 }

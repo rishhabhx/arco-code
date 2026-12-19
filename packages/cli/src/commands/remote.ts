@@ -4,7 +4,7 @@
 import { ArcoError } from "@arco/core/protocol"
 import { startSignIn, waitForSignIn } from "@arco/core/remote/account"
 import { openUrl } from "@arco/core/platform/open-url"
-import type { Command, CommandModule, OfflineCtx } from "./shared.ts"
+import type { Command, CommandModule, Ctx, OfflineCtx } from "./shared.ts"
 import { boxTable, flagText, out } from "./shared.ts"
 import { qrLines } from "../qr.ts"
 
@@ -221,7 +221,7 @@ async function hostsCommand({ rest, flags, json }: OfflineCtx): Promise<number> 
 }
 
 /**
- * arco connect [--relay <address>] [--label <name>] [--no-browser] | off | status: links this machine to your account
+ * arco connect [--relay <address>] [--label <name>] [--no-browser] [--for <email>] | off | status: links this machine to your account
  * on a relay, signing in with a code you approve in the browser. linked, it's on the account's list on every device
  * signed in to it. this machine keeps which account it's on, never a way to act as it.
  */
@@ -261,6 +261,8 @@ const connectCommand: Command = async ({ c, rest, flags, json }) => {
       "Name the relay your account is on.",
       "arco connect --relay https://<relay>",
     )
+  const forEmail = flagText(flags, "for")
+  if (forEmail !== undefined) return requestFor(c, relay, forEmail, flagText(flags, "label"), json)
   const code = await startSignIn(relay)
   const opened = flags.browser !== false && openUrl(code.url)
   process.stderr.write(
@@ -282,6 +284,50 @@ const connectCommand: Command = async ({ c, rest, flags, json }) => {
     ].join("\n"),
   )
   return 0
+}
+
+/**
+ * arco connect --for <email>: for a machine with no browser at hand, asks the account with that email to take it;
+ * its owner approves it signed in on the relay, checking the code printed here. waits for the answer.
+ */
+async function requestFor(c: Ctx["c"], relay: string, email: string, label: string | undefined, json: boolean) {
+  const r = await c.request("connect.request", { relay, email, label })
+  // given up on here (Ctrl-C): the request is taken back, so no one approves a machine that stopped asking.
+  const cancel = () => {
+    void c.request("connect.cancel", { relay, requestId: r.requestId }).finally(() => process.exit(130))
+  }
+  process.once("SIGINT", cancel)
+  process.stderr.write(
+    [
+      `Asked ${r.email}'s account on ${relay} to take this machine (${r.label}).`,
+      `Sign in there as ${r.email}, find it among the machines waiting to join, check the code ${r.code} and approve it:`,
+      "",
+      `    ${r.approveUrl}`,
+      "",
+      "Waiting…",
+      "",
+    ].join("\n"),
+  )
+  try {
+    for (;;) {
+      await Bun.sleep(r.interval * 1000)
+      const st = await c.request("connect.check", { relay, requestId: r.requestId })
+      if (st.status === "rejected")
+        throw new ArcoError("request_rejected", `${r.email}'s account turned this machine away.`)
+      if (st.status === "approved" && st.account) {
+        const a = st.account
+        out(json, { account: a, label: r.label }, () =>
+          [
+            `Linked as ${r.label} to ${a.email}'s account on ${relay}.`,
+            "Devices signed in to the account can reach it, end to end encrypted. Leave with: arco connect off",
+          ].join("\n"),
+        )
+        return 0
+      }
+    }
+  } finally {
+    process.off("SIGINT", cancel)
+  }
 }
 
 export const commands: CommandModule["commands"] = {

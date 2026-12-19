@@ -31,7 +31,7 @@ afterAll(async () => {
 
 /** the relay's test helpers (Better Auth's), as much of them as this uses. */
 interface Helpers {
-  createUser(u: { email: string }): object
+  createUser(u: { email: string; emailVerified?: boolean }): object
   saveUser(u: object): Promise<{ id: string }>
   getAuthHeaders(o: { userId: string }): Promise<Headers>
   login(o: { userId: string }): Promise<{ token: string }>
@@ -221,6 +221,68 @@ test("a device signed in to the account joins the host once a person approves it
   expect(await arco("devices", "requests")).toEqual([])
   await arco("connect", "off")
 }, 90_000)
+
+/** arco connect --for, waiting: what it printed so far, and how it ends. */
+function askFor(email: string, label: string) {
+  const p = Bun.spawn(
+    [process.execPath, MAIN, "connect", "--relay", relay.url, "--for", email, "--label", label, "--json"],
+    { env, cwd: tmp, stdout: "pipe", stderr: "pipe", windowsHide: true },
+  )
+  let said = ""
+  const reader = p.stderr.getReader()
+  const dec = new TextDecoder()
+  const code = until(async () => {
+    const { value, done } = await reader.read()
+    if (done) throw new Error(`arco connect ended: ${said}`)
+    said += dec.decode(value)
+    return said.match(/check the code (\d{3}-\d{3})/)?.[1]
+  }, 15_000)
+  const ended = (async () => {
+    await code
+    const rest = (async () => {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) return
+        said += dec.decode(value)
+      }
+    })()
+    const [stdout, exit] = await Promise.all([new Response(p.stdout).text(), p.exited, rest])
+    return { exit, out: stdout.trim() ? JSON.parse(stdout) : null, said }
+  })()
+  return { code, ended }
+}
+
+test("a machine with no browser asks an account by email; its owner approves it there, and it's linked", async () => {
+  const t = await helpers()
+  const owner = await t.saveUser(t.createUser({ email: "cy@connect.dev", emailVerified: true }))
+  const { token } = await t.login({ userId: owner.id })
+  const auth = { authorization: `Bearer ${token}`, "content-type": "application/json" }
+  const waiting = () => fetch(`${relay.url}/api/host-requests`, { headers: auth }).then((r) => r.json())
+
+  const asked = askFor("cy@connect.dev", "cy-server")
+  const code = await asked.code
+  // the owner sees it with the same code, and approves it.
+  const [req] = (await until(async () => (await waiting()).requests.length && waiting())).requests
+  expect(req).toMatchObject({ label: "cy-server", code })
+  expect(
+    (await fetch(`${relay.url}/api/host-requests/${req.id}/approve`, { method: "POST", headers: auth })).status,
+  ).toBe(200)
+  const done = await asked.ended
+  expect(done.exit).toBe(0)
+  expect(done.out).toMatchObject({ account: { email: "cy@connect.dev", userId: owner.id }, label: "cy-server" })
+  expect((await arco("connect", "status")).account).toMatchObject({ email: "cy@connect.dev", relay: relay.url })
+  await arco("connect", "off")
+
+  // turned away, it says so.
+  const again = askFor("cy@connect.dev", "cy-server")
+  await again.code
+  const [next] = (await until(async () => (await waiting()).requests.length && waiting())).requests
+  await fetch(`${relay.url}/api/host-requests/${next.id}/reject`, { method: "POST", headers: auth })
+  const refused = await again.ended
+  expect(refused.exit).toBe(1)
+  expect(refused.said).toContain("request_rejected")
+  expect((await arco("connect", "status")).account).toBeNull()
+}, 60_000)
 
 test("a relay that keeps no accounts says so", async () => {
   const bare = startRelay({ port: 0 })

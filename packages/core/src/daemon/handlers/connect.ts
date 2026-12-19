@@ -8,7 +8,16 @@ import os from "node:os"
 import type { Daemon } from "../../daemon.ts"
 import { saveRemote } from "../../platform/config.ts"
 import { ArcoError } from "../../protocol.ts"
-import { accountOf, linkHost, signOut, unlinkHost } from "../../remote/account.ts"
+import {
+  accountOf,
+  cancelHostRequest,
+  hostRequestStatus,
+  type LinkedAccount,
+  linkHost,
+  requestHost,
+  signOut,
+  unlinkHost,
+} from "../../remote/account.ts"
 import { cleanLabel } from "../../remote/devices.ts"
 import { isPublicJwk, type PublicJwk, thumbprint } from "../../remote/keys.ts"
 import type { JoinAnswer, RelayJoin } from "../../remote/relay.ts"
@@ -107,6 +116,18 @@ function pending(d: Daemon, id: unknown): PendingJoin {
   return j
 }
 
+/** linked to an account: kept, and the relay becomes this host's (the listener comes on). */
+function linked(d: Daemon, account: LinkedAccount): LinkedAccount {
+  d.devices.setAccount(account)
+  if (d.config().remote.relay !== account.relay || !d.config().remote.enabled)
+    saveRemote({ relay: account.relay, enabled: true })
+  d.cfg.at = 0
+  startListening(d)
+  syncRelay(d)
+  log(`connect: linked to ${account.email}'s account on ${account.relay}`)
+  return account
+}
+
 function relayOf(d: Daemon, given: string | undefined): string {
   const relay = (given || d.config().remote.relay || "").replace(/\/+$/, "")
   if (!relay)
@@ -143,17 +164,43 @@ export function connectHandlers(d: Daemon) {
           userId: user.id,
           key,
         })
-        const account = { relay, userId: user.id, email: user.email, name: user.name, linkedAt: Date.now() }
-        d.devices.setAccount(account)
-        if (d.config().remote.relay !== relay || !d.config().remote.enabled) saveRemote({ relay, enabled: true })
-        d.cfg.at = 0
-        startListening(d)
-        syncRelay(d)
-        log(`connect: linked to ${user.email}'s account on ${relay}`)
+        const account = linked(d, { relay, userId: user.id, email: user.email, name: user.name, linkedAt: Date.now() })
         return { account, label, used, limit }
       } finally {
         await signOut(relay, p.token)
       }
+    },
+    /**
+     * asks the account with this email to take this host, for a machine with no browser at hand (arco connect --for):
+     * the owner approves it signed in on the relay, checking the code against this host's.
+     */
+    "connect.request": async (_c, p: { email?: string; relay?: string; label?: string }) => {
+      if (typeof p.email !== "string" || !p.email.includes("@"))
+        throw new ArcoError("invalid_arguments", "Name the account by its email.", "arco connect --for <email>")
+      const relay = relayOf(d, p.relay)
+      const label = cleanLabel(p.label ?? os.hostname(), "host")
+      const r = await requestHost(relay, p.email, {
+        hostId: d.devices.hostId(),
+        label,
+        key: await d.devices.identity(),
+      })
+      log(`connect: asked ${p.email}'s account on ${relay} to take this host (code ${r.code})`)
+      return { ...r, relay, email: p.email.trim().toLowerCase(), label }
+    },
+    /** where a request stands; approved, this host is linked to the account that took it. */
+    "connect.check": async (_c, p: { relay?: string; requestId?: string }) => {
+      if (typeof p.requestId !== "string" || !p.requestId)
+        throw new ArcoError("invalid_arguments", "Which request? arco connect --for <email> makes one.")
+      const relay = relayOf(d, p.relay)
+      const st = await hostRequestStatus(relay, p.requestId)
+      if (st.status !== "approved") return { status: st.status, account: null }
+      if (st.hostId !== d.devices.hostId()) throw new ArcoError("request_failed", "That request was another host's.")
+      const account = linked(d, { relay, ...st.account, linkedAt: Date.now() })
+      return { status: st.status, account }
+    },
+    "connect.cancel": async (_c, p: { relay?: string; requestId?: string }) => {
+      if (typeof p.requestId === "string") await cancelHostRequest(relayOf(d, p.relay), p.requestId)
+      return { cancelled: true }
     },
     /** this host leaves its account, signing for itself; it's forgotten here even when the relay can't be reached. */
     "connect.unlink": async () => {
