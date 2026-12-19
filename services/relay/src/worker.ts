@@ -27,7 +27,7 @@ interface DurableObjectState {
   getWebSockets(tag?: string): CfSocket[]
   setWebSocketAutoResponse(pair: unknown): void
 }
-interface DurableObjectId {}
+type DurableObjectId = object
 interface DurableObjectNamespace {
   idFromName(name: string): DurableObjectId
   get(id: DurableObjectId): { fetch(req: Request): Promise<Response> }
@@ -75,9 +75,9 @@ function limitsIn(ns: DurableObjectNamespace) {
   return {
     async consume(key: string, rule: LimitRule) {
       try {
-        const r = await ns.get(ns.idFromName(key)).fetch(
-          new Request("https://limits/consume", { method: "POST", body: JSON.stringify({ key, rule }) }),
-        )
+        const r = await ns
+          .get(ns.idFromName(key))
+          .fetch(new Request("https://limits/consume", { method: "POST", body: JSON.stringify({ key, rule }) }))
         return (await r.json()) as { allowed: boolean; retryAfter: number | null }
       } catch (e) {
         console.error("rate limit store unreachable:", e)
@@ -136,7 +136,9 @@ export class RoomObject {
     if (!s) {
       s = {
         send: (d) =>
-          ws.send(typeof d === "string" ? d : (d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) as ArrayBuffer)),
+          ws.send(
+            typeof d === "string" ? d : (d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) as ArrayBuffer),
+          ),
         close: (code, reason) => ws.close(code, reason),
       }
       this.socks.set(ws, s)

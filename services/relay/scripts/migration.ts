@@ -16,7 +16,11 @@ if (!name) {
 const db = new Database(":memory:")
 migrate(db)
 const { toBeCreated, toBeAdded, compileMigrations } = await getMigrations(
-  authOptions(db, { baseURL: "http://127.0.0.1", secret: "s".repeat(32), github: { clientId: "-", clientSecret: "-" } }),
+  authOptions(db, {
+    baseURL: "http://127.0.0.1",
+    secret: "s".repeat(32),
+    github: { clientId: "-", clientSecret: "-" },
+  }),
 )
 if (toBeCreated.length === 0 && toBeAdded.length === 0) {
   console.error("the tables already match: no migration needed")

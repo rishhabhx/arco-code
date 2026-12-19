@@ -32,7 +32,6 @@ export const LIMITS = {
   message: 1024 * 1024,
 }
 
-
 interface Stream {
   device: RelaySocket
   host: RelaySocket | null
@@ -45,7 +44,9 @@ interface Stream {
 const size = (d: string | Uint8Array) => (typeof d === "string" ? d.length * 2 : d.byteLength)
 const token = () => {
   const b = crypto.getRandomValues(new Uint8Array(18))
-  return btoa(String.fromCharCode(...b)).replaceAll("+", "-").replaceAll("/", "_")
+  return btoa(String.fromCharCode(...b))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
 }
 
 export class Room {
@@ -87,7 +88,7 @@ export class Room {
     this.streams.set(id, { device, host, pending: [], pendingBytes: 0, timer: null })
   }
 
-    controlClosed(socket: RelaySocket) {
+  controlClosed(socket: RelaySocket) {
     if (this.control !== socket) return
     this.control = null
     for (const id of [...this.streams.keys()]) this.end(id, CLOSE.hostOffline, "the host went away")

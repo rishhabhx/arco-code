@@ -54,7 +54,13 @@ async function host() {
   const room = await thumbprint(pub)
   const control = open(`/host?room=${room}`)
   const challenge = await control.json()
-  control.s.send(JSON.stringify({ t: "register", hostKey: pub, sig: await sign(key.privateKey, registerText(room, challenge.nonce)) }))
+  control.s.send(
+    JSON.stringify({
+      t: "register",
+      hostKey: pub,
+      sig: await sign(key.privateKey, registerText(room, challenge.nonce)),
+    }),
+  )
   expect(await control.json()).toEqual({ t: "registered", room })
   return { key, pub, room, control }
 }
@@ -85,11 +91,23 @@ test("a room is taken only with the key it's named for", async () => {
   const control = open(`/host?room=${room}`)
   const { nonce } = await control.json()
   // the thief's own key, or a signature for another nonce, gets nothing.
-  control.s.send(JSON.stringify({ t: "register", hostKey: await exportPublic(thief.publicKey), sig: await sign(thief.privateKey, registerText(room, nonce)) }))
+  control.s.send(
+    JSON.stringify({
+      t: "register",
+      hostKey: await exportPublic(thief.publicKey),
+      sig: await sign(thief.privateKey, registerText(room, nonce)),
+    }),
+  )
   expect((await control.ended()).code).toBe(CLOSE.refused)
   const again = open(`/host?room=${room}`)
   await again.json()
-  again.s.send(JSON.stringify({ t: "register", hostKey: await exportPublic(real.publicKey), sig: await sign(real.privateKey, registerText(room, "old")) }))
+  again.s.send(
+    JSON.stringify({
+      t: "register",
+      hostKey: await exportPublic(real.publicKey),
+      sig: await sign(real.privateKey, registerText(room, "old")),
+    }),
+  )
   expect((await again.ended()).code).toBe(CLOSE.refused)
   // with no host there, a device is told so.
   const device = open(`/connect?room=${room}`)
@@ -107,7 +125,9 @@ test("a host connecting again replaces its old connection; a host gone ends its 
   expect((await twice.ended()).code).toBe(CLOSE.refused)
   const control2 = open(`/host?room=${h.room}`)
   const { nonce } = await control2.json()
-  control2.s.send(JSON.stringify({ t: "register", hostKey: h.pub, sig: await sign(h.key.privateKey, registerText(h.room, nonce)) }))
+  control2.s.send(
+    JSON.stringify({ t: "register", hostKey: h.pub, sig: await sign(h.key.privateKey, registerText(h.room, nonce)) }),
+  )
   expect((await h.control.ended()).code).toBe(CLOSE.replaced)
   // the old control connection ending doesn't take the room with it.
   await control2.json()

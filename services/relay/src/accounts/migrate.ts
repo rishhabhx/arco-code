@@ -22,7 +22,12 @@ export function migrate(db: Database): string[] {
   db.run(
     "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
   )
-  const done = new Set(db.query<{ name: string }, []>("SELECT name FROM d1_migrations").all().map((r) => r.name))
+  const done = new Set(
+    db
+      .query<{ name: string }, []>("SELECT name FROM d1_migrations")
+      .all()
+      .map((r) => r.name),
+  )
   const ran: string[] = []
   for (const name of migrationFiles()) {
     if (done.has(name)) continue
